@@ -20,16 +20,17 @@ public partial class UiHighlight : Control
         ? GetGlobalTransformWithCanvas().AffineInverse() * Source.GetGlobalTransformWithCanvas()
         : Transform2D.Identity;
 
-    private readonly record struct Look(Color Ink, float Line, float Glow, float Opacity, float Corners, float Breath, float Period)
+    private readonly record struct Look(Color Ink, float Line, float Glow, float Opacity, float Corners, float Breath, float Period, float Backing)
     {
         public static Look From(HighlightStyle? style) => style == null ? default :
             new(style.Ink, Math.Clamp(style.LineWidth, 0, 8), Math.Clamp(style.GlowWidth, 0, 32),
                 Math.Clamp(style.GlowOpacity, 0, 1), Math.Max(0, style.CornerLength),
-                Math.Clamp(style.BreathAmount, 0, .1f), Math.Max(.1f, style.BreathPeriod));
+                Math.Clamp(style.BreathAmount, 0, .1f), Math.Max(.1f, style.BreathPeriod), Math.Clamp(style.InkBacking, 0, 1));
         public Look Blend(Look other, float t) => new(Ink.Lerp(other.Ink, t),
             Mathf.Lerp(Line, other.Line, t), Mathf.Lerp(Glow, other.Glow, t),
             Mathf.Lerp(Opacity, other.Opacity, t), Mathf.Lerp(Corners, other.Corners, t),
-            Mathf.Lerp(Breath, other.Breath, t), Mathf.Lerp(Period, other.Period, t));
+            Mathf.Lerp(Breath, other.Breath, t), Mathf.Lerp(Period, other.Period, t),
+            Mathf.Lerp(Backing, other.Backing, t));
     }
     private ShaderMaterial? shaderMaterial;
     private Look start, current, destination;
@@ -110,6 +111,7 @@ public partial class UiHighlight : Control
         shaderMaterial.SetShaderParameter("glow_width", Detail == 0 ? 0 : Detail == 1 ? Math.Min(3, current.Glow) : current.Glow);
         shaderMaterial.SetShaderParameter("glow_opacity", Detail == 1 ? current.Opacity * .55f : current.Opacity);
         shaderMaterial.SetShaderParameter("corner_length", current.Corners);
+        shaderMaterial.SetShaderParameter("ink_backing", current.Backing);
         shaderMaterial.SetShaderParameter("brightness", Detail == 2 && current.Breath > 0
             ? 1f - current.Breath * .5f + current.Breath * .5f * MathF.Sin((float)(clock * Math.Tau / Math.Max(.1, current.Period))) : 1f);
         parametersDirty = false; ParameterUpdates++;

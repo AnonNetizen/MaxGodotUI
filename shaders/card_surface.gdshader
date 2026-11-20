@@ -8,6 +8,7 @@ uniform vec4 art_region = vec4(0.0, 0.0, 1.0, 1.0);
 uniform float dissolve = 0.0;
 uniform bool antialias_edges = true;
 uniform vec4 dissolve_ink : source_color = vec4(1.0, 0.44, 0.28, 1.0);
+uniform float halftone_foil = 0.0;
 varying vec4 modulation;
 void vertex() { modulation = COLOR; }
 void fragment() {
@@ -19,7 +20,13 @@ void fragment() {
     float secondary = exp(-pow((sweep + 0.16) * 14.0, 2.0)) * 0.45;
     vec3 sheen = 0.55 + 0.45 * cos(vec3(0.0, 1.7, 3.2) + sweep * 7.5 + clock * 0.35);
     float rim_catch = (1.0 - smoothstep(0.0, 0.09, min(min(local_uv.x, 1.0 - local_uv.x), min(local_uv.y, 1.0 - local_uv.y)))) * 0.14;
-    tex.rgb += sheen * (band + secondary) * strength * 0.26 + vec3(0.75, 0.94, 1.0) * rim_catch * strength;
+    float foil_pattern = 1.0;
+    if (halftone_foil > 0.001) {
+        vec2 dot_grid = fract(local_uv * vec2(26.0, 18.0)) - 0.5;
+        float dot_dot = 1.0 - smoothstep(0.18, 0.34, length(dot_grid));
+        foil_pattern = mix(1.0, 0.65 + 0.85 * dot_dot, halftone_foil);
+    }
+    tex.rgb += sheen * (band + secondary) * strength * 0.26 * foil_pattern + vec3(0.75, 0.94, 1.0) * rim_catch * strength;
     float scan = smoothstep(local_uv.y - 0.032, local_uv.y + 0.032, reveal * 1.08);
     float scan_line = exp(-abs(local_uv.y - reveal) * 85.0) * step(reveal, 0.99);
     tex.rgb += vec3(0.32, 0.92, 0.96) * scan_line * 0.65;

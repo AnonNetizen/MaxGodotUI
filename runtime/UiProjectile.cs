@@ -70,7 +70,65 @@ public partial class UiProjectile : Control
             DrawBolt(dir, normal, length);
             return;
         }
+        if (Style == "lightning")
+        {
+            DrawLightning(dir, normal, length);
+            return;
+        }
+        if (Style == "shockwave")
+        {
+            DrawShockwave();
+            return;
+        }
         DrawBeam(dir, normal, length);
+    }
+
+    private void DrawLightning(Vector2 dir, Vector2 normal, float length)
+    {
+        float reach = UiTimeline.Ease(Math.Clamp(Progress / 0.45f, 0f, 1f));
+        int segs = Detailed ? 7 : 4;
+        var pts = new Vector2[segs + 1];
+        pts[0] = Origin;
+        for (int i = 1; i < segs; i++)
+        {
+            float t = i / (float)segs;
+            float amp = (i % 2 == 0 ? 1f : -1f) * (14f + (Seed + i * 11) % 13) * MathF.Sin(t * MathF.PI);
+            pts[i] = Origin + dir * (length * reach * t) + normal * amp;
+        }
+        pts[segs] = Origin + dir * (length * reach);
+
+        float fade = 1f - Progress * Progress * 0.8f;
+        float w = Width * (1.1f - 0.45f * Progress);
+        if (Detailed) DrawPolyline(pts, new Color(Ink, 0.25f * fade), w * 2.2f, true);
+        DrawPolyline(pts, new Color(OutlineInk, OutlineInk.A * fade), w + 6f, true);
+        DrawPolyline(pts, new Color(Ink, 0.96f * fade), w, true);
+        DrawPolyline(pts, new Color(CoreInk, 0.96f * fade), Math.Max(2f, w * 0.42f), true);
+        if (Detailed && segs >= 5)
+        {
+            Vector2 forkRoot = pts[segs / 2];
+            Vector2 forkTip = forkRoot + dir * (length * 0.16f) + normal * (((Seed % 2 == 0) ? 1f : -1f) * 34f);
+            DrawLine(forkRoot, forkTip, new Color(OutlineInk, 0.9f * fade), w * 0.7f + 3f, true);
+            DrawLine(forkRoot, forkTip, new Color(Ink, 0.9f * fade), w * 0.55f, true);
+        }
+    }
+
+    private void DrawShockwave()
+    {
+        float r = 18f + (Width * 18f + 160f) * UiTimeline.Ease(Progress);
+        float fade = 1f - Progress * Progress;
+        float ringW = Math.Max(3f, Width * (1.25f - 0.7f * Progress));
+        DrawArc(Origin, r, 0, Mathf.Tau, 36, new Color(OutlineInk, 0.92f * fade), ringW + 6f, true);
+        DrawArc(Origin, r, 0, Mathf.Tau, 36, new Color(Ink, 0.95f * fade), ringW, true);
+        DrawArc(Origin, r, 0, Mathf.Tau, 36, new Color(CoreInk, 0.90f * fade), Math.Max(2f, ringW * 0.36f), true);
+        if (Detailed)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.Tau / 8f + (Seed % 17) * 0.12f;
+                Vector2 v = Vector2.Right.Rotated(a);
+                DrawLine(Origin + v * (r * 0.85f), Origin + v * (r * 1.18f), new Color(Ink, 0.85f * fade), 3.5f, true);
+            }
+        }
     }
 
     private void DrawBeam(Vector2 dir, Vector2 normal, float length)

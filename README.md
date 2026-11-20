@@ -1,6 +1,6 @@
 # MaxGodotUI
 
-Godot .NET 通用 UI 与视觉表现插件。当前 `0.6.0` 提供程序化背景、单遍场景氛围层（`UiSceneAtmosphere`）、方向轨迹／光束／斩击组件（`UiProjectile`）、交互式悬停说明、显式时钟过渡、视觉层运动、控件工厂、边缘连接流动直线箭头与 CanvasItem shader；保留 `0.3.0`—`0.5.1` 的全部公共接口。运行时无需启用编辑器插件；组件不负责宿主规则或流程。
+Godot .NET 通用 UI 与视觉表现插件。当前 `0.7.0` 在既有程序化背景、氛围层与方向弹道之上，新增美漫分镜面板（`UiComicPanel` / `comic_panel.gdshader`）、径向集中速度线（`UiSpeedlines` / `comic_speedlines.gdshader`）、漫画爆发词（`UiComicCallout`）与斜切战况横幅（`UiBannerSlash`），并为 `card_surface`、`highlight_outline`、`UiProjectile`（新增 `lightning`/`shockwave`）及 `UiBurst`（新增 `ComicStyle` 粗墨描边）提供向后兼容升级；保留 `0.3.0`—`0.6.0` 的全部公共接口。运行时无需启用编辑器插件；组件不负责宿主规则或流程。
 
 ## 安装
 
@@ -32,6 +32,14 @@ await tween.finished
 ```
 
 宿主提供主题、文本与输入规则；组件不识别卡牌、战斗或平台事件。后续按实际需求增加视觉表现，不提供声音、存档或设置模块。
+
+## 0.7.0 美漫面板、速度线、爆发词与斜切横幅
+
+- [UiComicPanel](runtime/UiComicPanel.cs) 继承 `ColorRect`，通过单遍 Compatibility shader [comic_panel](shaders/comic_panel.gdshader) 绘制粗黑墨线外框、斜切角、顶部高亮斜边、边角 Ben-Day 印刷网点与悬停扫光；`Configure(fill, accent, ink, borderWidth, cutSize, halftoneStrength, halftoneScale)`、`SetDetail(2/1/0)`、`SetSheen(progress)`，离树自动释放材质。
+- [UiSpeedlines](runtime/UiSpeedlines.cs) 继承 `ColorRect`，通过单遍 Compatibility shader [comic_speedlines](shaders/comic_speedlines.gdshader) 绘制由宿主时钟与脉冲强度控制的径向速度线；`Configure(focus, ink, edgeInk, seed)`、`SetIntensity(0..1)`、`UpdateSurface(clock)`、`SetDetail(2/1/0)`，离树自动释放材质。
+- [UiComicCallout](runtime/UiComicCallout.cs) 绘制多层锯齿黑墨星芒与倾斜粗描边爆发词，`Configure(...)` 与 `Sample(progress, detailed)` 由宿主时间轴驱动弹性弹出与退场。
+- [UiBannerSlash](runtime/UiBannerSlash.cs) 为忽略输入的非阻塞斜切横幅，`Configure(...)` 与 `Sample(progress, detailed)` 驱动左右切入／停顿／切出。
+- 既有组件向后兼容升级：`UiProjectile` 新增 `"lightning"` 与 `"shockwave"`；`UiBurst` 新增 `ComicStyle`（默认 `false`）；`card_surface` 新增可选 `halftone_foil`（默认 `0`）；`HighlightStyle` / `highlight_outline` 新增可选 `InkBacking`（默认 `0`）。
 
 ## 0.6.0 场景氛围层与方向轨迹
 

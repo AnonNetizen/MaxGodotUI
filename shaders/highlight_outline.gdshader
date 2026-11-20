@@ -10,6 +10,7 @@ uniform float glow_width = 8.0;
 uniform float glow_opacity = 0.3;
 uniform float corner_length = 0.0;
 uniform float brightness = 1.0;
+uniform float ink_backing = 0.0;
 varying vec2 local_position;
 
 void vertex() { local_position = VERTEX; }
@@ -34,7 +35,9 @@ void fragment() {
     float at_corner = 1.0 - smoothstep(corner_length - aa, corner_length + aa, max(corner_distance.x, corner_distance.y));
     float bracket = (1.0 - smoothstep(0.65, 0.65 + aa, abs(distance - line_width - 2.0))) * at_corner;
     bracket *= step(0.1, corner_length);
-    float alpha = max(max(rim * 0.88, halo), bracket) * exterior * ink.a * brightness;
+    float outer_ink = (1.0 - smoothstep(line_width + 2.4 - aa, line_width + 2.4 + aa, distance)) * (1.0 - rim) * ink_backing;
+    float alpha = max(max(max(rim * 0.92, outer_ink * 0.85), halo), bracket) * exterior * ink.a * brightness;
     vec3 color = mix(ink.rgb, vec3(1.0), bracket * 0.3);
+    color = mix(color, vec3(0.02, 0.03, 0.06), outer_ink * (1.0 - rim));
     COLOR = vec4(color * tint.rgb, alpha * tint.a);
 }
