@@ -37,6 +37,7 @@ public partial class UiComicButton : Button
     private float sheenProgress = -1f;
     private bool pointerOver;
     private bool pointerDown;
+    private bool lastDisabled;
     private double pulseClock;
     private bool pulseActive;
 
@@ -59,8 +60,20 @@ public partial class UiComicButton : Button
 
     public override void _Ready()
     {
+        lastDisabled = Disabled;
         SyncVisualBounds();
         RotationDegrees = TiltDegrees;
+    }
+
+    public override void _Notification(int what)
+    {
+        base._Notification(what);
+        if (what == NotificationDraw && Disabled != lastDisabled && visual != null && GodotObject.IsInstanceValid(visual))
+        {
+            lastDisabled = Disabled;
+            ApplyAnimatedTransform();
+            visual.QueueRedraw();
+        }
     }
 
     public void ConfigureStyle(string shapeMode, Color fill, Color hoverFill, Color pressedFill, Color disabledFill,
@@ -147,6 +160,11 @@ public partial class UiComicButton : Button
         bool dirty = false;
         float targetHover = pointerOver && !Disabled ? 1f : 0f;
         float targetPress = pointerDown && !Disabled ? 1f : 0f;
+        if (Disabled != lastDisabled)
+        {
+            lastDisabled = Disabled;
+            dirty = true;
+        }
 
         if (Detail < 2)
         {
