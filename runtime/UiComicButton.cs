@@ -274,17 +274,17 @@ public partial class UiComicButton : Button
             if (OwnerButton.ShadowColorB.A > 0.01f && shadowScale > 0.05f)
             {
                 DrawSetTransform(OwnerButton.ShadowOffsetB * shadowScale);
-                DrawColoredPolygon(poly, disabled ? new Color(ink, 0.35f) : OwnerButton.ShadowColorB);
+                UiVector.DrawPolygonAA(this, poly, disabled ? new Color(ink, 0.35f) : OwnerButton.ShadowColorB);
                 DrawSetTransform(Vector2.Zero);
             }
             if (OwnerButton.ShadowColorA.A > 0.01f && shadowScale > 0.05f)
             {
                 DrawSetTransform(OwnerButton.ShadowOffsetA * shadowScale);
-                DrawColoredPolygon(poly, disabled ? new Color(ink, 0.45f) : OwnerButton.ShadowColorA);
+                UiVector.DrawPolygonAA(this, poly, disabled ? new Color(ink, 0.45f) : OwnerButton.ShadowColorA);
                 DrawSetTransform(Vector2.Zero);
             }
 
-            DrawColoredPolygon(poly, fill);
+            UiVector.DrawPolygonAA(this, poly, fill);
 
             // Top specular highlight band clipped comfortably inside border.
             if (!disabled)
@@ -293,7 +293,7 @@ public partial class UiComicButton : Button
                 Vector2 topR = poly[1].Lerp(poly[2], 0.14f);
                 Vector2 topInset = poly[0].Lerp(poly[1], 0.04f);
                 Vector2 topInsetR = poly[1].Lerp(poly[0], 0.04f);
-                DrawColoredPolygon([topInset, topInsetR, topR, topL], new Color(1f, 1f, 1f, 0.24f + hover * 0.14f));
+                UiVector.DrawPolygonAA(this, [topInset, topInsetR, topR, topL], new Color(1f, 1f, 1f, 0.24f + hover * 0.14f));
             }
 
             // Ben-Day halftone corner dots inside polygon (single GPU textured polygon pass).
@@ -326,11 +326,11 @@ public partial class UiComicButton : Button
                     new(Math.Clamp(sx - 18f, 2f, w - 2f), h - 2f)
                 ];
                 if (streak[1].X > streak[0].X + 2f)
-                    DrawColoredPolygon(streak, new Color(1f, 1f, 1f, 0.34f));
+                    UiVector.DrawPolygonAA(this, streak, new Color(1f, 1f, 1f, 0.34f));
             }
 
             // Thick black ink border.
-            DrawPolyline([.. poly, poly[0]], ink, OwnerButton.BorderWidth, true);
+            UiVector.DrawPolylineAA(this, poly, ink, OwnerButton.BorderWidth, closed: true);
         }
 
         private void DrawStarburst(float w, float h, Color fill, Color ink, float hover, float press, bool disabled)
@@ -362,29 +362,29 @@ public partial class UiComicButton : Button
             if (!disabled && shadowScale > 0.05f)
             {
                 DrawSetTransform(OwnerButton.ShadowOffsetB * shadowScale);
-                DrawColoredPolygon(baseBurst, OwnerButton.ShadowColorB);
+                UiVector.DrawPolygonAA(this, baseBurst, OwnerButton.ShadowColorB);
                 DrawSetTransform(OwnerButton.ShadowOffsetA * shadowScale);
-                DrawColoredPolygon(baseBurst, OwnerButton.ShadowColorA);
+                UiVector.DrawPolygonAA(this, baseBurst, OwnerButton.ShadowColorA);
                 DrawSetTransform(Vector2.Zero);
             }
 
             // Heavy black ink outer burst shell.
-            DrawColoredPolygon(inkShell, ink);
+            UiVector.DrawPolygonAA(this, inkShell, ink);
 
             // Secondary pop burst spikes peeking out (hot magenta behind yellow).
             if (!disabled)
             {
-                DrawColoredPolygon(accentBurst, OwnerButton.SecondaryBurstColor);
-                DrawPolyline([.. accentBurst, accentBurst[0]], ink, 2.8f, true);
+                UiVector.DrawPolygonAA(this, accentBurst, OwnerButton.SecondaryBurstColor);
+                UiVector.DrawPolylineAA(this, accentBurst, ink, 2.8f, closed: true);
             }
 
             // Primary acid-yellow (or hovered) main comic burst.
-            DrawColoredPolygon(baseBurst, fill);
-            DrawPolyline([.. baseBurst, baseBurst[0]], ink, 3.6f, true);
+            UiVector.DrawPolygonAA(this, baseBurst, fill);
+            UiVector.DrawPolylineAA(this, baseBurst, ink, 3.6f, closed: true);
 
             // Inner lighter reading center so text stays razor sharp.
             if (!disabled)
-                DrawColoredPolygon(innerCore, fill.Lightened(0.22f));
+                UiVector.DrawPolygonAA(this, innerCore, fill.Lightened(0.22f));
         }
 
         private static Vector2[] BuildSkewPoly(float w, float h, float skewPx)

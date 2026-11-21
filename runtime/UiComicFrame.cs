@@ -112,29 +112,29 @@ public partial class UiComicFrame : Control
         if (ShadowColorB.A > 0.01f)
         {
             DrawSetTransform(ShadowOffsetB);
-            DrawColoredPolygon(outer, ShadowColorB);
+            UiVector.DrawPolygonAA(this, outer, ShadowColorB);
             DrawSetTransform(Vector2.Zero);
         }
         if (ShadowColorA.A > 0.01f)
         {
             DrawSetTransform(ShadowOffsetA);
-            DrawColoredPolygon(outer, ShadowColorA);
+            UiVector.DrawPolygonAA(this, outer, ShadowColorA);
             DrawSetTransform(Vector2.Zero);
         }
 
         if (GutterWidth > 0.5f && GutterColor.A > 0.01f)
         {
-            DrawColoredPolygon(outer, GutterColor);
-            DrawPolyline([.. outer, outer[0]], InkColor, BorderWidth, true);
-            DrawColoredPolygon(inner, FillColor);
+            UiVector.DrawPolygonAA(this, outer, GutterColor);
+            UiVector.DrawPolylineAA(this, outer, InkColor, BorderWidth, closed: true);
+            UiVector.DrawPolygonAA(this, inner, FillColor);
             DrawHalftoneInside(inner, w, h);
-            DrawPolyline([.. inner, inner[0]], InkColor, Math.Max(2f, BorderWidth * 0.72f), true);
+            UiVector.DrawPolylineAA(this, inner, InkColor, Math.Max(2f, BorderWidth * 0.72f), closed: true);
         }
         else
         {
-            DrawColoredPolygon(outer, FillColor);
+            UiVector.DrawPolygonAA(this, outer, FillColor);
             DrawHalftoneInside(outer, w, h);
-            DrawPolyline([.. outer, outer[0]], InkColor, BorderWidth, true);
+            UiVector.DrawPolylineAA(this, outer, InkColor, BorderWidth, closed: true);
         }
     }
 
