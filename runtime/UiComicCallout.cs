@@ -11,6 +11,8 @@ public partial class UiComicCallout : Control
     public Color Ink { get; set; } = new(1.0f, 0.30f, 0.28f, 1.0f);
     public Color CoreInk { get; set; } = new(1.0f, 0.85f, 0.26f, 1.0f);
     public Color OutlineInk { get; set; } = new(0.02f, 0.03f, 0.06f, 1.0f);
+    public Color ChromaticInkA { get; set; } = Colors.Transparent;
+    public Color ChromaticInkB { get; set; } = Colors.Transparent;
     public long Seed { get; set; }
     public float TiltDegrees { get; set; } = -6.0f;
     public int FontSize { get; set; } = 36;
@@ -84,20 +86,29 @@ public partial class UiComicCallout : Control
 
         if (Detailed)
         {
-            // Hard black offset ink shadow under comic burst.
-            Starburst(c + new Vector2(5, 6), rx, ry, new Color(OutlineInk, 0.90f));
+            // Hard black + chromatic Spider-Verse offset starburst shadows.
+            if (ChromaticInkB.A > 0.01f)
+                Starburst(c + new Vector2(-5, -3), rx * 1.02f, ry * 1.02f, new Color(ChromaticInkB, 0.92f));
+            if (ChromaticInkA.A > 0.01f)
+                Starburst(c + new Vector2(6, 5), rx * 1.02f, ry * 1.02f, new Color(ChromaticInkA, 0.92f));
+            Starburst(c + new Vector2(4, 6), rx, ry, new Color(OutlineInk, 0.92f));
             Starburst(c, rx, ry, OutlineInk);
             Starburst(c, rx * 0.89f, ry * 0.86f, Ink);
             Starburst(c, rx * 0.68f, ry * 0.64f, CoreInk);
+            Starburst(c, rx * 0.44f, ry * 0.42f, Colors.White);
 
-            for (int i = 0; i < 6; i++)
+            int speckCount = ChromaticInkA.A > 0.01f ? 10 : 6;
+            for (int i = 0; i < speckCount; i++)
             {
-                float angle = i * Mathf.Tau / 6f + (Seed % 17) * 0.19f;
-                float dist = 0.86f + Progress * 0.32f + (i % 2) * 0.10f;
+                float angle = i * Mathf.Tau / speckCount + (Seed % 17) * 0.19f;
+                float dist = 0.86f + Progress * 0.34f + (i % 2) * 0.12f;
                 Vector2 dot = c + new Vector2(MathF.Cos(angle) * rx * dist, MathF.Sin(angle) * ry * dist);
-                float r = i % 2 == 0 ? 4.5f : 3.2f;
-                DrawCircle(dot, r + 1.8f, OutlineInk, true, -1, true);
-                DrawCircle(dot, r, i % 3 == 0 ? Colors.White : Ink, true, -1, true);
+                float r = i % 2 == 0 ? 4.8f : 3.2f;
+                DrawCircle(dot, r + 2.0f, OutlineInk, true, -1, true);
+                Color dotCol = ChromaticInkA.A > 0.01f && i % 3 == 1 ? ChromaticInkA
+                    : ChromaticInkB.A > 0.01f && i % 3 == 2 ? ChromaticInkB
+                    : i % 3 == 0 ? Colors.White : Ink;
+                DrawCircle(dot, r, dotCol, true, -1, true);
             }
         }
         else

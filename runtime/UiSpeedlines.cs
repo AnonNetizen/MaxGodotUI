@@ -9,6 +9,7 @@ public partial class UiSpeedlines : ColorRect
 {
     [Export] public Vector2 Focus { get; set; } = new(0.5f, 0.5f);
     [Export] public Color InkColor { get; set; } = new(1.0f, 0.74f, 0.23f, 1.0f);
+    [Export] public Color SecondaryInk { get; set; } = Colors.Transparent;
     [Export] public Color EdgeInk { get; set; } = new(0.02f, 0.03f, 0.06f, 1.0f);
     [Export] public float Seed { get; set; } = 13.0f;
 
@@ -36,6 +37,17 @@ public partial class UiSpeedlines : ColorRect
     {
         Focus = focus;
         InkColor = ink;
+        SecondaryInk = Colors.Transparent;
+        EdgeInk = edgeInk;
+        Seed = seed;
+        if (IsInsideTree()) { EnsureMaterial(); SyncParameters(); }
+    }
+
+    public void ConfigureChromatic(Vector2 focus, Color ink, Color secondaryInk, Color edgeInk, float seed = 13.0f)
+    {
+        Focus = focus;
+        InkColor = ink;
+        SecondaryInk = secondaryInk;
         EdgeInk = edgeInk;
         Seed = seed;
         if (IsInsideTree()) { EnsureMaterial(); SyncParameters(); }
@@ -76,6 +88,7 @@ public partial class UiSpeedlines : ColorRect
         if (material == null || !GodotObject.IsInstanceValid(material)) return;
         material.SetShaderParameter("focus", Focus);
         material.SetShaderParameter("ink_color", InkColor);
+        material.SetShaderParameter("secondary_ink", SecondaryInk);
         material.SetShaderParameter("edge_ink", EdgeInk);
         material.SetShaderParameter("seed", Seed);
         material.SetShaderParameter("intensity", Intensity);

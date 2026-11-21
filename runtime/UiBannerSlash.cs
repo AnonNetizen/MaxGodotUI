@@ -13,6 +13,8 @@ public partial class UiBannerSlash : Control
     public Color Fill { get; set; } = new(0.09f, 0.12f, 0.20f, 0.96f);
     public Color Ink { get; set; } = new(0.02f, 0.03f, 0.06f, 1.0f);
     public Color TextInk { get; set; } = new(1.0f, 0.97f, 0.90f, 1.0f);
+    public Color ChromaticInkA { get; set; } = Colors.Transparent;
+    public Color ChromaticInkB { get; set; } = Colors.Transparent;
     public Font? DisplayFont { get; set; }
     public float Progress { get; private set; }
     public bool Detailed { get; private set; } = true;
@@ -145,9 +147,19 @@ public partial class UiBannerSlash : Control
             const float skew = 34f;
 
             Vector2[] poly = [new(left + skew, 6), new(right + skew, 6), new(right - skew, h - 6), new(left - skew, h - 6)];
+            if (OwnerBanner.ChromaticInkB.A > 0.01f)
+            {
+                DrawSetTransform(new(11, 11));
+                DrawColoredPolygon(poly, new Color(OwnerBanner.ChromaticInkB, 0.90f));
+            }
+            if (OwnerBanner.ChromaticInkA.A > 0.01f)
+            {
+                DrawSetTransform(new(-8, -4));
+                DrawColoredPolygon(poly, new Color(OwnerBanner.ChromaticInkA, 0.90f));
+            }
             // Offset black ink block shadow.
-            DrawSetTransform(new(8, 9));
-            DrawColoredPolygon(poly, new Color(OwnerBanner.Ink, 0.92f));
+            DrawSetTransform(new(7, 8));
+            DrawColoredPolygon(poly, new Color(OwnerBanner.Ink, 0.94f));
             DrawSetTransform(Vector2.Zero);
 
             DrawColoredPolygon(poly, OwnerBanner.Fill);
@@ -164,7 +176,8 @@ public partial class UiBannerSlash : Control
                 for (int i = 0; i < 4; i++)
                 {
                     float y = 20 + i * 28;
-                    DrawLine(new(left - 220 + i * 35, y), new(left - 18 + skew * (1 - y / h), y), new Color(OwnerBanner.Accent, 0.78f), 4f, true);
+                    Color streak = OwnerBanner.ChromaticInkB.A > 0.01f && i % 2 == 1 ? OwnerBanner.ChromaticInkB : OwnerBanner.Accent;
+                    DrawLine(new(left - 220 + i * 35, y), new(left - 18 + skew * (1 - y / h), y), new Color(streak, 0.84f), 4.5f, true);
                 }
             }
         }

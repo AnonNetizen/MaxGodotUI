@@ -12,6 +12,7 @@ public partial class UiBurst : Control
     public int Particles { get; set; }
     public float Progress { get; set; }
     public Color Ink { get; set; } = Colors.White;
+    public Color ChromaticInk { get; set; } = Colors.Transparent;
     public Color OutlineInk { get; set; } = new(0.02f, 0.03f, 0.06f, 1.0f);
     public bool ComicStyle { get; set; }
     public Label? FloatingLabel { get; set; }
@@ -81,12 +82,17 @@ public partial class UiBurst : Control
             if (ComicStyle) DrawArc(c, r, 0, Mathf.Tau, 32, OutlineInk, 5.5f, true);
             DrawArc(c, r, 0, Mathf.Tau, 32, Ink, 2, true);
         }
+        if (ComicStyle && ChromaticInk.A > 0.01f)
+        {
+            DrawArc(c + new Vector2(4f, -3f), r * 0.86f, 0, Mathf.Tau, 28, new Color(ChromaticInk, (1 - Progress) * 0.88f), 3.5f, true);
+        }
         for (int i = 0; i < Particles; i++)
         {
             float angle = i * 2.39996f + (Seed % 97) * .17f;
             Vector2 n = Vector2.Right.Rotated(angle), point = c + n * r * (1 + i % 3 * .12f);
-            if (ComicStyle) DrawCircle(point, 2.8f, new Color(OutlineInk, 1 - Progress), true, -1, true);
-            DrawLine(point, point + n * (3 + i % 4), new Color(Ink, 1 - Progress), ComicStyle ? 3 : 2, true);
+            if (ComicStyle) DrawCircle(point, 3.2f, new Color(OutlineInk, 1 - Progress), true, -1, true);
+            Color speckInk = ChromaticInk.A > 0.01f && i % 3 == 1 ? ChromaticInk : Ink;
+            DrawLine(point, point + n * (3 + i % 4), new Color(speckInk, 1 - Progress), ComicStyle ? 3.2f : 2, true);
         }
     }
 }

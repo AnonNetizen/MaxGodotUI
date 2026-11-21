@@ -3,6 +3,7 @@ render_mode unshaded;
 
 uniform vec2 focus = vec2(0.5, 0.5);
 uniform vec4 ink_color : source_color = vec4(1.0, 0.74, 0.23, 1.0);
+uniform vec4 secondary_ink : source_color = vec4(0.0, 0.0, 0.0, 0.0);
 uniform vec4 edge_ink : source_color = vec4(0.02, 0.03, 0.06, 1.0);
 uniform float intensity = 0.0;
 uniform float clock = 0.0;
@@ -45,9 +46,15 @@ void fragment() {
         float streak = spike * radial_mask * visible_spoke;
         float core_flash = streak * smoothstep(0.62, 0.95, rnd);
 
+        vec3 spoke_col = ink_color.rgb;
+        if (secondary_ink.a > 0.005) {
+            float alt = mod(cell, 2.0);
+            spoke_col = mix(ink_color.rgb, secondary_ink.rgb, alt);
+        }
+
         float edge_vignette = smoothstep(0.55, 1.05, r) * 0.42;
-        float alpha = clamp((streak * 0.68 + edge_vignette) * intensity, 0.0, 0.90);
-        vec3 col = mix(edge_ink.rgb, ink_color.rgb, clamp(streak * 0.85, 0.0, 1.0));
+        float alpha = clamp((streak * 0.72 + edge_vignette) * intensity, 0.0, 0.92);
+        vec3 col = mix(edge_ink.rgb, spoke_col, clamp(streak * 0.88, 0.0, 1.0));
         col = mix(col, vec3(1.0, 0.97, 0.90), core_flash * 0.65);
 
         COLOR = vec4(col * COLOR.rgb, alpha * COLOR.a);

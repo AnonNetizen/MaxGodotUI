@@ -1,6 +1,6 @@
 # MaxGodotUI
 
-Godot .NET 通用 UI 与视觉表现插件。当前 `0.7.0` 在既有程序化背景、氛围层与方向弹道之上，新增美漫分镜面板（`UiComicPanel` / `comic_panel.gdshader`）、径向集中速度线（`UiSpeedlines` / `comic_speedlines.gdshader`）、漫画爆发词（`UiComicCallout`）与斜切战况横幅（`UiBannerSlash`），并为 `card_surface`、`highlight_outline`、`UiProjectile`（新增 `lightning`/`shockwave`）及 `UiBurst`（新增 `ComicStyle` 粗墨描边）提供向后兼容升级；保留 `0.3.0`—`0.6.0` 的全部公共接口。运行时无需启用编辑器插件；组件不负责宿主规则或流程。
+Godot .NET 通用 UI 与视觉表现插件。当前 `0.8.0` 在 `0.7.0` 美漫组件基础上，新增矢量斜切／爆炸星芒／切角漫画按钮（`UiComicButton`）、漫画白边分镜与尖尾呐喊气泡框（`UiComicFrame`），并将 `UiComicPanel`／`comic_panel.gdshader`、`UiProjectile`、`UiBurst`、`UiComicCallout`、`UiBannerSlash` 与 `UiSpeedlines`／`comic_speedlines.gdshader` 向后兼容扩展至斜切平行四边形、双色色散错位硬阴影与飞溅黑墨滴能力；保留 `0.3.0`—`0.7.0` 全部公共接口。运行时无需启用编辑器插件；组件不负责宿主规则或流程。
 
 ## 安装
 
@@ -32,6 +32,12 @@ await tween.finished
 ```
 
 宿主提供主题、文本与输入规则；组件不识别卡牌、战斗或平台事件。后续按实际需求增加视觉表现，不提供声音、存档或设置模块。
+
+## 0.8.0 斜切／星芒漫画按钮、白边气泡与双色色散扩展
+
+- [UiComicButton](runtime/UiComicButton.cs) 继承 `Godot.Button`，通过透明 `StyleBoxEmpty` 配合底层独立绘制节点渲染 `"skew"`（斜切平行四边形）、`"starburst"`（24 齿双层爆炸星芒）与 `"cut"`（切角标牌）按钮，内置双色错位硬阴影、Ben-Day 网点、扫光、挤压回弹与宿主驱动星芒脉冲，保留 `Button` 全套信号与输入兼容；`ConfigureStyle(...)`、`SetDetail(2/1/0)`、`UpdatePulse(clock)`。
+- [UiComicFrame](runtime/UiComicFrame.cs) 为输入透明的漫画分镜与尖尾呐喊气泡控件，支持自定义斜切／梯形轮廓、米白外白边（Gutter）、双色错位硬影、网点底纹与无缝黑墨气泡尖尾；`ConfigureFrame(...)`、`ConfigureBubble(...)`、`SetDetail(2/1/0)`。
+- 既有 `0.7.0` 组件向后兼容扩展：`UiComicPanel` / `comic_panel` 新增 `ConfigurePop(...)`（斜切 `skew_x`、双色阴影 `shadow_color_a/b` 与波普网点模式）；`UiProjectile`、`UiBurst`、`UiComicCallout`、`UiBannerSlash` 新增双色色散与黑墨飞溅属性；`UiSpeedlines` / `comic_speedlines` 新增 `SecondaryInk` 支持双色交替速度线。
 
 ## 0.7.0 美漫面板、速度线、爆发词与斜切横幅
 

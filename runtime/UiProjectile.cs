@@ -10,12 +10,14 @@ public partial class UiProjectile : Control
     public Vector2 Origin { get; set; }
     public Vector2 Tip { get; set; }
     public Color Ink { get; set; } = Colors.White;
+    public Color ChromaticInk { get; set; } = Colors.Transparent;
     public Color CoreInk { get; set; } = new(1f, .98f, .92f, 1f);
     public Color OutlineInk { get; set; } = new(.04f, .06f, .11f, .92f);
     public string Style { get; set; } = "beam";
     public float Width { get; set; } = 12f;
     public long Seed { get; set; }
     public int Particles { get; set; }
+    public bool InkFlecks { get; set; }
     public float Progress { get; private set; }
     public bool Detailed { get; private set; } = true;
 
@@ -99,16 +101,24 @@ public partial class UiProjectile : Control
 
         float fade = 1f - Progress * Progress * 0.8f;
         float w = Width * (1.1f - 0.45f * Progress);
-        if (Detailed) DrawPolyline(pts, new Color(Ink, 0.25f * fade), w * 2.2f, true);
+        bool chromatic = ChromaticInk.A > 0.01f;
+        if (Detailed) DrawPolyline(pts, new Color(chromatic ? ChromaticInk : Ink, 0.28f * fade), w * 2.2f, true);
         DrawPolyline(pts, new Color(OutlineInk, OutlineInk.A * fade), w + 6f, true);
+        if (chromatic)
+        {
+            var offPts = new Vector2[pts.Length];
+            for (int i = 0; i < pts.Length; i++) offPts[i] = pts[i] + normal * (w * 0.55f);
+            DrawPolyline(offPts, new Color(ChromaticInk, 0.90f * fade), Math.Max(3f, w * 0.72f), true);
+        }
         DrawPolyline(pts, new Color(Ink, 0.96f * fade), w, true);
         DrawPolyline(pts, new Color(CoreInk, 0.96f * fade), Math.Max(2f, w * 0.42f), true);
+        if (InkFlecks && Detailed) DrawInkFlecks(Origin, Origin + dir * (length * reach), dir, normal, fade);
         if (Detailed && segs >= 5)
         {
             Vector2 forkRoot = pts[segs / 2];
             Vector2 forkTip = forkRoot + dir * (length * 0.16f) + normal * (((Seed % 2 == 0) ? 1f : -1f) * 34f);
             DrawLine(forkRoot, forkTip, new Color(OutlineInk, 0.9f * fade), w * 0.7f + 3f, true);
-            DrawLine(forkRoot, forkTip, new Color(Ink, 0.9f * fade), w * 0.55f, true);
+            DrawLine(forkRoot, forkTip, new Color(chromatic ? ChromaticInk : Ink, 0.9f * fade), w * 0.55f, true);
         }
     }
 
@@ -118,6 +128,8 @@ public partial class UiProjectile : Control
         float fade = 1f - Progress * Progress;
         float ringW = Math.Max(3f, Width * (1.25f - 0.7f * Progress));
         DrawArc(Origin, r, 0, Mathf.Tau, 36, new Color(OutlineInk, 0.92f * fade), ringW + 6f, true);
+        if (ChromaticInk.A > 0.01f)
+            DrawArc(Origin + new Vector2(4f, -3f), r * 0.94f, 0, Mathf.Tau, 32, new Color(ChromaticInk, 0.88f * fade), Math.Max(3f, ringW * 0.75f), true);
         DrawArc(Origin, r, 0, Mathf.Tau, 36, new Color(Ink, 0.95f * fade), ringW, true);
         DrawArc(Origin, r, 0, Mathf.Tau, 36, new Color(CoreInk, 0.90f * fade), Math.Max(2f, ringW * 0.36f), true);
         if (Detailed)
@@ -126,7 +138,8 @@ public partial class UiProjectile : Control
             {
                 float a = i * Mathf.Tau / 8f + (Seed % 17) * 0.12f;
                 Vector2 v = Vector2.Right.Rotated(a);
-                DrawLine(Origin + v * (r * 0.85f), Origin + v * (r * 1.18f), new Color(Ink, 0.85f * fade), 3.5f, true);
+                Color spokeCol = ChromaticInk.A > 0.01f && i % 2 == 1 ? ChromaticInk : Ink;
+                DrawLine(Origin + v * (r * 0.85f), Origin + v * (r * 1.18f), new Color(spokeCol, 0.88f * fade), 4f, true);
             }
         }
     }
@@ -141,17 +154,21 @@ public partial class UiProjectile : Control
 
         float fade = 1f - Progress * Progress * .75f;
         float w = Width * (1.15f - .55f * Progress);
-        if (Detailed) DrawLine(start, end, new Color(Ink, .22f * fade), w * 2.4f, true);
-        DrawLine(start, end, new Color(OutlineInk, OutlineInk.A * fade), w + 5f, true);
+        bool chromatic = ChromaticInk.A > 0.01f;
+        if (Detailed) DrawLine(start, end, new Color(chromatic ? ChromaticInk : Ink, .24f * fade), w * 2.4f, true);
+        DrawLine(start, end, new Color(OutlineInk, OutlineInk.A * fade), w + 6f, true);
+        if (chromatic)
+            DrawLine(start + normal * (w * 0.48f), end + normal * (w * 0.48f), new Color(ChromaticInk, 0.92f * fade), Math.Max(3f, w * 0.72f), true);
         DrawLine(start, end, new Color(Ink, .95f * fade), w, true);
         DrawLine(start, end, new Color(CoreInk, .95f * fade), Math.Max(2f, w * .44f), true);
 
         if (Detailed)
         {
             float headR = w * (1.2f + .5f * (1f - Progress));
-            DrawCircle(end, headR * 1.35f, new Color(Ink, .26f * fade), true, -1, true);
+            DrawCircle(end, headR * 1.35f, new Color(chromatic ? ChromaticInk : Ink, .28f * fade), true, -1, true);
             DrawCircle(end, headR * .65f, new Color(CoreInk, .92f * fade), true, -1, true);
             DrawSparks(start, end, dir, normal, fade);
+            if (InkFlecks) DrawInkFlecks(start, end, dir, normal, fade);
         }
     }
 
@@ -170,7 +187,14 @@ public partial class UiProjectile : Control
             tail,
             head - dir * (w * .5f) - normal * (w * .75f)
         ];
-        if (Detailed) DrawLine(tail, head, new Color(Ink, .22f * fade), w * 2.2f, true);
+        bool chromatic = ChromaticInk.A > 0.01f;
+        if (Detailed) DrawLine(tail, head, new Color(chromatic ? ChromaticInk : Ink, .24f * fade), w * 2.2f, true);
+        if (chromatic)
+        {
+            DrawSetTransform(normal * (w * 0.42f));
+            DrawColoredPolygon(spear, new Color(ChromaticInk, .90f * fade));
+            DrawSetTransform(Vector2.Zero);
+        }
         DrawColoredPolygon(spear, new Color(Ink, .96f * fade));
         DrawPolyline([spear[0], spear[1], spear[2], spear[3], spear[0]], new Color(OutlineInk, .9f * fade), 2.5f, true);
 
@@ -181,7 +205,11 @@ public partial class UiProjectile : Control
             head - dir * (w * .3f) - normal * (w * .32f)
         ];
         DrawColoredPolygon(core, new Color(CoreInk, .95f * fade));
-        if (Detailed) DrawSparks(tail, head, dir, normal, fade);
+        if (Detailed)
+        {
+            DrawSparks(tail, head, dir, normal, fade);
+            if (InkFlecks) DrawInkFlecks(tail, head, dir, normal, fade);
+        }
     }
 
     private void DrawArcStream(Vector2 dir, Vector2 normal, float length)
@@ -200,11 +228,22 @@ public partial class UiProjectile : Control
         }
         float fade = 1f - Progress * Progress * .7f;
         float w = Width * .85f;
-        if (Detailed) DrawPolyline(points, new Color(Ink, .24f * fade), w * 2.3f, true);
-        DrawPolyline(points, new Color(OutlineInk, .85f * fade), w + 4f, true);
+        bool chromatic = ChromaticInk.A > 0.01f;
+        if (Detailed) DrawPolyline(points, new Color(chromatic ? ChromaticInk : Ink, .24f * fade), w * 2.3f, true);
+        DrawPolyline(points, new Color(OutlineInk, .85f * fade), w + 5f, true);
+        if (chromatic)
+        {
+            DrawSetTransform(normal * (w * 0.48f));
+            DrawPolyline(points, new Color(ChromaticInk, .90f * fade), Math.Max(3f, w * .72f), true);
+            DrawSetTransform(Vector2.Zero);
+        }
         DrawPolyline(points, new Color(Ink, .94f * fade), w, true);
         DrawPolyline(points, new Color(CoreInk, .9f * fade), Math.Max(2f, w * .4f), true);
-        if (Detailed) DrawCircle(points[^1], w * .95f, new Color(CoreInk, .92f * fade), true, -1, true);
+        if (Detailed)
+        {
+            DrawCircle(points[^1], w * .95f, new Color(CoreInk, .92f * fade), true, -1, true);
+            if (InkFlecks) DrawInkFlecks(points[0], points[^1], dir, normal, fade);
+        }
     }
 
     private void DrawSlash(Vector2 center, Vector2 dir, Vector2 normal)
@@ -232,10 +271,30 @@ public partial class UiProjectile : Control
         Array.Copy(outer, 0, crescent, 0, segs + 1);
         Array.Copy(inner, 0, crescent, segs + 1, segs + 1);
         float fade = 1f - Progress * Progress;
-        if (Detailed) DrawPolyline(outer, new Color(Ink, .28f * fade), thickness * 1.6f, true);
+        bool chromatic = ChromaticInk.A > 0.01f;
+        if (Detailed) DrawPolyline(outer, new Color(chromatic ? ChromaticInk : Ink, .32f * fade), thickness * 1.7f, true);
+        if (chromatic)
+        {
+            DrawSetTransform(normal * (thickness * 0.36f));
+            DrawColoredPolygon(crescent, new Color(ChromaticInk, .92f * fade));
+            DrawSetTransform(Vector2.Zero);
+        }
         DrawColoredPolygon(crescent, new Color(Ink, .94f * fade));
-        DrawPolyline(outer, new Color(OutlineInk, .88f * fade), 2.5f, true);
-        DrawPolyline(outer, new Color(CoreInk, .95f * fade), Math.Max(2f, thickness * .32f), true);
+        DrawPolyline(outer, new Color(OutlineInk, .92f * fade), 3.2f, true);
+        DrawPolyline(outer, new Color(CoreInk, .96f * fade), Math.Max(2f, thickness * .34f), true);
+        if (InkFlecks && Detailed) DrawInkFlecks(center - dir * radius, center + dir * (radius * 0.5f), dir, normal, fade);
+    }
+
+    private void DrawInkFlecks(Vector2 start, Vector2 end, Vector2 dir, Vector2 normal, float fade)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            float frac = 0.25f + (i * 0.11f) % 0.72f;
+            float side = (i % 2 == 0 ? 1f : -1f) * (10f + (i * 9 + Math.Abs(Seed % 13)) % 22f) * (0.7f + Progress * 0.6f);
+            Vector2 pos = start.Lerp(end, frac) + normal * side + dir * ((i % 3) * 6f);
+            float r = i % 3 == 0 ? 4.2f : 2.6f;
+            DrawCircle(pos, r, new Color(OutlineInk, 0.92f * fade), true, -1, true);
+        }
     }
 
     private void DrawSparks(Vector2 start, Vector2 end, Vector2 dir, Vector2 normal, float fade)

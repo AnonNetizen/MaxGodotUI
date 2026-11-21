@@ -3,7 +3,7 @@ using System;
 
 namespace MaxGodotUI;
 
-/// <summary>Single-pass GPU comic book panel with heavy ink borders, chamfered corners and Ben-Day halftone dots.</summary>
+/// <summary>Single-pass GPU comic book panel with heavy ink borders, optional skew, dual chromatic drop shadows and Ben-Day halftone dots.</summary>
 [GlobalClass]
 public partial class UiComicPanel : ColorRect
 {
@@ -14,6 +14,13 @@ public partial class UiComicPanel : ColorRect
     [Export] public float CutSize { get; set; } = 14.0f;
     [Export] public float HalftoneStrength { get; set; } = 0.20f;
     [Export] public float HalftoneScale { get; set; } = 9.0f;
+
+    [Export] public float SkewX { get; set; }
+    [Export] public Vector2 ShadowOffset { get; set; } = Vector2.Zero;
+    [Export] public Color ShadowColorA { get; set; } = Colors.Transparent;
+    [Export] public Color ShadowColorB { get; set; } = Colors.Transparent;
+    [Export] public Color HalftoneColor { get; set; } = Colors.Transparent;
+    [Export] public int HalftoneMode { get; set; }
 
     public int Detail { get; private set; } = 2;
     public float SheenProgress { get; private set; } = -1.0f;
@@ -46,6 +53,19 @@ public partial class UiComicPanel : ColorRect
         HalftoneStrength = Math.Clamp(halftoneStrength, 0.0f, 1.0f);
         HalftoneScale = Math.Max(4.0f, halftoneScale);
         if (IsInsideTree()) { EnsureMaterial(); SyncParameters(); }
+    }
+
+    public void ConfigurePop(Color fill, Color accent, Color ink, float borderWidth, float cutSize,
+        float skewX, Vector2 shadowOffset, Color shadowColorA, Color shadowColorB,
+        float halftoneStrength = 0.24f, float halftoneScale = 9.0f, Color halftoneColor = default, int halftoneMode = 1)
+    {
+        SkewX = Math.Clamp(skewX, -0.45f, 0.45f);
+        ShadowOffset = shadowOffset;
+        ShadowColorA = shadowColorA;
+        ShadowColorB = shadowColorB;
+        HalftoneColor = halftoneColor;
+        HalftoneMode = Math.Clamp(halftoneMode, 0, 2);
+        Configure(fill, accent, ink, borderWidth, cutSize, halftoneStrength, halftoneScale);
     }
 
     public void SetDetail(int level)
@@ -82,6 +102,12 @@ public partial class UiComicPanel : ColorRect
         material.SetShaderParameter("halftone_scale", HalftoneScale);
         material.SetShaderParameter("sheen_progress", SheenProgress);
         material.SetShaderParameter("detail", Detail);
+        material.SetShaderParameter("skew_x", SkewX);
+        material.SetShaderParameter("shadow_offset", ShadowOffset);
+        material.SetShaderParameter("shadow_color_a", ShadowColorA);
+        material.SetShaderParameter("shadow_color_b", ShadowColorB);
+        material.SetShaderParameter("halftone_color", HalftoneColor);
+        material.SetShaderParameter("halftone_mode", HalftoneMode);
     }
 
     private void ReleaseMaterial()

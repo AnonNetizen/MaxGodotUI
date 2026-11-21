@@ -12,53 +12,105 @@ uniform float halftone_scale = 9.0;
 uniform float sheen_progress = -1.0;
 uniform int detail = 2;
 
+// 0.8.0 optional chromatic pop extensions (zero/transparent = exact 0.7.0 behavior).
+uniform float skew_x = 0.0;
+uniform vec2 shadow_offset = vec2(0.0, 0.0);
+uniform vec4 shadow_color_a : source_color = vec4(0.0, 0.0, 0.0, 0.0);
+uniform vec4 shadow_color_b : source_color = vec4(0.0, 0.0, 0.0, 0.0);
+uniform vec4 halftone_color : source_color = vec4(0.0, 0.0, 0.0, 0.0);
+uniform int halftone_mode = 0;
+
+float sd_panel(vec2 p, vec2 center, vec2 half_sz, float skew, float cut) {
+    vec2 q = p - center;
+    q.x += q.y * skew;
+    vec2 ap = abs(q);
+    float box_d = max(ap.x - half_sz.x, ap.y - half_sz.y);
+    float diag_d = ((ap.x + ap.y) - (half_sz.x + half_sz.y - cut)) * 0.70710678;
+    return mix(box_d, max(box_d, diag_d), step(0.5, cut));
+}
+
 void fragment() {
     vec2 safe_size = max(rect_size, vec2(4.0));
     vec2 p = UV * safe_size;
-    vec2 half_size = safe_size * 0.5;
-    vec2 ap = abs(p - half_size);
 
-    float box_d = max(ap.x - half_size.x, ap.y - half_size.y);
-    float diag_d = ((ap.x + ap.y) - (half_size.x + half_size.y - cut_size)) * 0.70710678;
-    float d = mix(box_d, max(box_d, diag_d), step(0.5, cut_size));
+    bool has_b = shadow_color_b.a > 0.005;
+    bool has_a = shadow_color_a.a > 0.005;
+    vec2 res_tl = (has_a || has_b) ? max(-shadow_offset, vec2(0.0)) : vec2(0.0);
+    vec2 res_br = (has_a || has_b) ? max(shadow_offset, vec2(0.0)) : vec2(0.0);
 
-    float aa = max(fwidth(d), 0.5);
-    float shape_mask = 1.0 - smoothstep(-aa, aa, d);
-    if (shape_mask <= 0.001) {
-        COLOR = vec4(0.0);
-    } else {
-        // Subtle vertical gradient inside panel fill.
-        float v_grad = clamp(UV.y, 0.0, 1.0);
-        vec3 base_rgb = mix(fill_color.rgb * 1.10, fill_color.rgb * 0.84, v_grad);
+    vec2 inner_size = max(safe_size - res_tl - res_br, vec2(4.0));
+    vec2 half_size = inner_size * 0.5;
+    float skew_pad = abs(skew_x) * half_size.y;
+    vec2 body_half = vec2(max(half_size.x - skew_pad, 2.0), half_size.y);
+    vec2 center = res_tl + half_size;
+
+    float d_main = sd_panel(p, center, body_half, skew_x, cut_size);
+    float aa = max(fwidth(d_main), 0.75);
+    float main_mask = 1.0 - smoothstep(-aa, aa, d_main);
+
+    vec3 premul = vec3(0.0);
+    float total_a = 0.0;
+    if (has_b) {
+        float d_b = sd_panel(p - shadow_offset, center, body_half, skew_x, cut_size);
+        float mb = (1.0 - smoothstep(-aa, aa, d_b)) * shadow_color_b.a;
+        premul = shadow_color_b.rgb * mb;
+        total_a = mb;
+    }
+    if (has_a) {
+        vec2 off_a = has_b ? shadow_offset * 0.52 : shadow_offset;
+        float d_a = sd_panel(p - off_a, center, body_half, skew_x, cut_size);
+        float ma = (1.0 - smoothstep(-aa, aa, d_a)) * shadow_color_a.a;
+        premul = shadow_color_a.rgb * ma + premul * (1.0 - ma);
+        total_a = ma + total_a * (1.0 - ma);
+    }
+
+    if (main_mask > 0.001) {
+        vec2 local_uv = clamp((p - (center - half_size)) / inner_size, vec2(0.0), vec2(1.0));
+        vec3 base_rgb = mix(fill_color.rgb * 1.08, fill_color.rgb * 0.86, local_uv.y);
 
         // Top luminous comic bevel highlight inside ink frame.
-        float inner_d = d + border_width;
-        float bevel = (1.0 - smoothstep(0.0, 2.5, abs(inner_d + 1.2))) * smoothstep(0.28, 0.0, UV.y);
-        base_rgb = mix(base_rgb, mix(accent_color.rgb, vec3(1.0), 0.28), bevel * 0.65);
+        float inner_d = d_main + border_width;
+        float bevel = (1.0 - smoothstep(0.0, 2.5, abs(inner_d + 1.2))) * smoothstep(0.32, 0.0, local_uv.y);
+        base_rgb = mix(base_rgb, mix(accent_color.rgb, vec3(1.0), 0.35), bevel * 0.70);
 
-        // Diagonal Ben-Day halftone dots clustered along upper-right & lower-left corners.
         if (detail >= 1 && halftone_strength > 0.001) {
             float cell_size = max(halftone_scale, 4.0);
             vec2 rot_p = vec2(p.x * 0.7071 - p.y * 0.7071, p.x * 0.7071 + p.y * 0.7071);
             vec2 cell = fract(rot_p / cell_size) - 0.5;
-            float corner_tr = smoothstep(0.45, 0.95, UV.x * 0.65 + (1.0 - UV.y) * 0.55);
-            float corner_bl = smoothstep(0.45, 0.95, (1.0 - UV.x) * 0.55 + UV.y * 0.65);
-            float zone = clamp(max(corner_tr, corner_bl * 0.75), 0.0, 1.0);
-            float dot_r = 0.34 * zone;
+            float zone;
+            if (halftone_mode == 1) {
+                float d1 = smoothstep(0.18, 0.96, local_uv.x * 0.62 + (1.0 - local_uv.y) * 0.58);
+                float d2 = smoothstep(0.24, 0.96, (1.0 - local_uv.x) * 0.54 + local_uv.y * 0.62);
+                zone = clamp(max(d1, d2 * 0.85), 0.14, 1.0);
+            } else if (halftone_mode == 2) {
+                zone = clamp(smoothstep(0.05, 0.95, local_uv.y * 0.85 + local_uv.x * 0.25), 0.0, 1.0);
+            } else {
+                float corner_tr = smoothstep(0.45, 0.95, local_uv.x * 0.65 + (1.0 - local_uv.y) * 0.55);
+                float corner_bl = smoothstep(0.45, 0.95, (1.0 - local_uv.x) * 0.55 + local_uv.y * 0.65);
+                zone = clamp(max(corner_tr, corner_bl * 0.75), 0.0, 1.0);
+            }
+            float dot_r = 0.37 * zone;
             float dot_mask = 1.0 - smoothstep(dot_r - 0.08, dot_r + 0.08, length(cell));
-            base_rgb = mix(base_rgb, accent_color.rgb * 0.72 + ink_color.rgb * 0.28, dot_mask * halftone_strength * zone);
+            vec3 ht_col = halftone_color.a > 0.005
+                ? halftone_color.rgb
+                : (accent_color.rgb * 0.72 + ink_color.rgb * 0.28);
+            base_rgb = mix(base_rgb, ht_col, dot_mask * halftone_strength * zone);
         }
 
-        // Hover / reveal comic sheen sweep across panel.
         if (detail == 2 && sheen_progress >= -0.05 && sheen_progress <= 1.05) {
-            float sweep = UV.x * 0.78 + UV.y * 0.22;
+            float sweep = local_uv.x * 0.78 + local_uv.y * 0.22;
             float band = exp(-pow((sweep - sheen_progress) * 9.5, 2.0));
-            base_rgb += mix(accent_color.rgb, vec3(1.0), 0.55) * band * 0.24;
+            base_rgb += mix(accent_color.rgb, vec3(1.0), 0.62) * band * 0.28;
         }
 
-        float border_mask = smoothstep(-border_width - aa, -border_width + aa, d);
-        vec3 final_rgb = mix(base_rgb, ink_color.rgb, border_mask * ink_color.a);
-        float final_a = mix(fill_color.a, ink_color.a, border_mask) * shape_mask * COLOR.a;
-        COLOR = vec4(final_rgb * COLOR.rgb, final_a);
+        float border_mask = smoothstep(-border_width - aa, -border_width + aa, d_main);
+        vec3 body_rgb = mix(base_rgb, ink_color.rgb, border_mask * ink_color.a);
+        float body_a = mix(fill_color.a, ink_color.a, border_mask) * main_mask;
+
+        premul = body_rgb * body_a + premul * (1.0 - body_a);
+        total_a = body_a + total_a * (1.0 - body_a);
     }
+
+    vec3 final_rgb = total_a > 0.001 ? premul / total_a : vec3(0.0);
+    COLOR = vec4(final_rgb * COLOR.rgb, total_a * COLOR.a);
 }
