@@ -226,6 +226,26 @@ public partial class UiComicButton : Button
     private partial class ComicButtonVisual : Control
     {
         public UiComicButton OwnerButton = null!;
+        private Texture2D? halftoneTexture;
+
+        public ComicButtonVisual()
+        {
+            TextureRepeat = TextureRepeatEnum.Enabled;
+            TextureFilter = TextureFilterEnum.LinearWithMipmaps;
+        }
+
+        public override void _EnterTree()
+        {
+            halftoneTexture ??= UiHalftone.Acquire();
+            QueueRedraw();
+        }
+
+        public override void _ExitTree()
+        {
+            if (halftoneTexture == null) return;
+            halftoneTexture = null;
+            UiHalftone.Release();
+        }
 
         public override void _Draw()
         {
@@ -276,27 +296,22 @@ public partial class UiComicButton : Button
                 DrawColoredPolygon([topInset, topInsetR, topR, topL], new Color(1f, 1f, 1f, 0.24f + hover * 0.14f));
             }
 
-            // Ben-Day halftone corner dots inside polygon.
+            // Ben-Day halftone corner dots inside polygon (single GPU textured polygon pass).
             if (OwnerButton.Detail >= 1 && OwnerButton.HalftoneStrength > 0.001f && !disabled && w >= 46f)
             {
                 Color ht = OwnerButton.HalftoneColor.A > 0.01f
                     ? OwnerButton.HalftoneColor
                     : OwnerButton.AccentColor;
-                float step = Math.Max(7.5f, OwnerButton.HalftoneScale);
-                Rect2 bounds = new(0, 0, w, h);
-                float maxDotsX = Math.Min(w - 10f, 140f);
-                for (float dx = w - maxDotsX; dx < w - 8f; dx += step)
+                var htColors = new Color[poly.Length];
+                float invW = 1f / Math.Max(1f, w), invH = 1f / Math.Max(1f, h);
+                for (int i = 0; i < poly.Length; i++)
                 {
-                    float u = (dx - (w - maxDotsX)) / Math.Max(1f, maxDotsX);
-                    for (float dy = 7f; dy < Math.Min(h - 7f, h * 0.75f); dy += step)
-                    {
-                        Vector2 pt = new(dx + (((int)(dy / step) % 2) * step * 0.5f), dy);
-                        if (!bounds.HasPoint(pt) || !Geometry2D.IsPointInPolygon(pt, poly)) continue;
-                        float fade = u * (1f - dy / Math.Max(1f, h));
-                        float r = 1.6f + fade * 2.1f;
-                        DrawCircle(pt, r, new Color(ht, OwnerButton.HalftoneStrength * (0.45f + fade * 0.55f)), true, -1, true);
-                    }
+                    float u = Math.Clamp(poly[i].X * invW, 0f, 1f);
+                    float v = Math.Clamp(poly[i].Y * invH, 0f, 1f);
+                    float fade = Math.Max(0f, (u - 0.35f) / 0.65f) * (1f - v * 0.65f);
+                    htColors[i] = new Color(ht.R, ht.G, ht.B, OwnerButton.HalftoneStrength * fade);
                 }
+                UiHalftone.DrawPolygon(this, halftoneTexture, poly, htColors, Math.Max(7.5f, OwnerButton.HalftoneScale));
             }
 
             // Hover diagonal comic sheen stripe.

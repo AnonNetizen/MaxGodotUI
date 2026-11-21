@@ -27,12 +27,28 @@ public partial class UiComicFrame : Control
     [Export] public Vector2 TailTipOffset { get; set; } = new(-10f, 22f);
 
     public int Detail { get; private set; } = 2;
+    private Texture2D? halftoneTexture;
 
     public UiComicFrame()
     {
         MouseFilter = MouseFilterEnum.Ignore;
         ClipContents = false;
+        TextureRepeat = TextureRepeatEnum.Enabled;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;
         Resized += QueueRedraw;
+    }
+
+    public override void _EnterTree()
+    {
+        halftoneTexture ??= UiHalftone.Acquire();
+        QueueRedraw();
+    }
+
+    public override void _ExitTree()
+    {
+        if (halftoneTexture == null) return;
+        halftoneTexture = null;
+        UiHalftone.Release();
     }
 
     public void ConfigureFrame(Color fill, Color gutter, Color ink, Color accent, float gutterWidth = 6f,
@@ -124,22 +140,18 @@ public partial class UiComicFrame : Control
 
     private void DrawHalftoneInside(Vector2[] clipPoly, float w, float h)
     {
-        if (Detail < 1 || HalftoneStrength <= 0.001f || FillColor.A <= 0.05f) return;
-        float step = Math.Max(8f, HalftoneScale);
-        for (float y = 8f; y < h - 8f; y += step)
+        if (Detail < 1 || HalftoneStrength <= 0.001f || FillColor.A <= 0.05f || clipPoly.Length < 3) return;
+        var colors = new Color[clipPoly.Length];
+        float invW = 1f / Math.Max(1f, w), invH = 1f / Math.Max(1f, h);
+        for (int i = 0; i < clipPoly.Length; i++)
         {
-            float rowRatio = y / Math.Max(1f, h);
-            int rowIdx = (int)(y / step);
-            for (float x = 8f + (rowIdx % 2) * step * 0.5f; x < w - 8f; x += step)
-            {
-                Vector2 pt = new(x, y);
-                if (!Geometry2D.IsPointInPolygon(pt, clipPoly)) continue;
-                float edge = Math.Max(x / Math.Max(1f, w), 1f - rowRatio) * 0.85f;
-                if (edge < 0.25f) continue;
-                float r = 1.6f + edge * 2.0f;
-                DrawCircle(pt, r, new Color(AccentColor, HalftoneStrength * edge), true, -1, true);
-            }
+            float u = Math.Clamp(clipPoly[i].X * invW, 0f, 1f);
+            float v = Math.Clamp(clipPoly[i].Y * invH, 0f, 1f);
+            float edge = Math.Max(u, 1f - v) * 0.85f;
+            float alpha = Math.Max(0f, edge - 0.18f) * HalftoneStrength;
+            colors[i] = new Color(AccentColor.R, AccentColor.G, AccentColor.B, alpha);
         }
+        UiHalftone.DrawPolygon(this, halftoneTexture, clipPoly, colors, Math.Max(8f, HalftoneScale));
     }
 
     private Vector2[] BuildOuterPolygon(float w, float h)

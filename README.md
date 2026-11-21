@@ -37,6 +37,7 @@ await tween.finished
 
 - [UiComicButton](runtime/UiComicButton.cs) 继承 `Godot.Button`，通过透明 `StyleBoxEmpty` 配合底层独立绘制节点渲染 `"skew"`（斜切平行四边形）、`"starburst"`（24 齿双层爆炸星芒）与 `"cut"`（切角标牌）按钮，内置双色错位硬阴影、Ben-Day 网点、扫光、挤压回弹与宿主驱动星芒脉冲，保留 `Button` 全套信号与输入兼容；`ConfigureStyle(...)`、`SetDetail(2/1/0)`、`UpdatePulse(clock)`。
 - [UiComicFrame](runtime/UiComicFrame.cs) 为输入透明的漫画分镜与尖尾呐喊气泡控件，支持自定义斜切／梯形轮廓、米白外白边（Gutter）、双色错位硬影、网点底纹与无缝黑墨气泡尖尾；`ConfigureFrame(...)`、`ConfigureBubble(...)`、`SetDetail(2/1/0)`。
+- [UiHalftone](runtime/UiHalftone.cs) 提供引用计数的共享无缝 45° Ben-Day 圆点贴图（`Acquire()` / `Release()` / `DrawPolygon(...)`），供漫画分镜、按钮与宿主面板单次 Draw Call 裁切绘制印刷网点并在退出时零泄漏释放。
 - 既有 `0.7.0` 组件向后兼容扩展：`UiComicPanel` / `comic_panel` 新增 `ConfigurePop(...)`（斜切 `skew_x`、双色阴影 `shadow_color_a/b` 与波普网点模式）；`UiProjectile`、`UiBurst`、`UiComicCallout`、`UiBannerSlash` 新增双色色散与黑墨飞溅属性；`UiSpeedlines` / `comic_speedlines` 新增 `SecondaryInk` 支持双色交替速度线。
 
 ## 0.7.0 美漫面板、速度线、爆发词与斜切横幅
