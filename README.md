@@ -39,7 +39,7 @@ await tween.finished
 - [UiJuice](runtime/UiJuice.cs) 提供不改节点路径的多控件同步待机浮游与整卡悬停编组器 `UiFloatRig`（支持刚体移动 `UiComicButton` 并支持 `TriggerEntrance` 弹性滑入），以及基于 `UiTimeline` 的静态触感原语 `UiJuice`（`Punch` 挤压轻弹、`RollInt` 滚动跳字、`SlamStamp` 重锤印章、`EnterElastic` 回弹进入）。
 - [UiComicFrame](runtime/UiComicFrame.cs) 为输入透明的漫画分镜与尖尾呐喊气泡控件，支持自定义斜切／梯形轮廓、米白外白边（Gutter）、双色错位硬影、网点底纹与无缝黑墨气泡尖尾；`ConfigureFrame(...)`、`ConfigureBubble(...)`、`SetDetail(2/1/0)`。
 - [UiHalftone](runtime/UiHalftone.cs) 提供引用计数的共享无缝 45° Ben-Day 圆点贴图（`Acquire()` / `Release()` / `DrawPolygon(...)`），供漫画分镜、按钮与宿主面板单次 Draw Call 裁切绘制印刷网点并在退出时零泄漏释放。
-- [UiVector](runtime/UiVector.cs) 提供带 1.2px 边缘 Alpha 羽化的抗锯齿多边形与折线绘制（`DrawPolygonAA` / `DrawPolylineAA` / `DrawLineAA`），保证无 2D MSAA 的 GL Compatibility 后端下斜切牌名条、按钮、星芒与尖尾气泡依然平滑无锯齿。
+- [UiVector](runtime/UiVector.cs) 提供按屏幕像素缩放自适应调整羽化宽度的抗锯齿多边形与折线绘制（`DrawPolygonAA` / `DrawPolylineAA` / `DrawLineAA`，默认基准约 1.2px），保证无 2D MSAA 的 GL Compatibility 后端下缩放、旋转后的斜切牌名条、按钮、星芒与尖尾气泡依然平滑无锯齿。
 - 既有 `0.7.0` 组件向后兼容扩展：`UiComicPanel` / `comic_panel` 新增 `ConfigurePop(...)`（斜切 `skew_x`、双色阴影 `shadow_color_a/b` 与波普网点模式）；`UiProjectile`、`UiBurst`、`UiComicCallout`、`UiBannerSlash` 新增双色色散与黑墨飞溅属性；`UiSpeedlines` / `comic_speedlines` 新增 `SecondaryInk` 支持双色交替速度线。
 - [UiParallaxBackdrop](runtime/UiParallaxBackdrop.cs)、[UiParallaxFx](runtime/UiParallaxFx.cs) 与 [ComicLayerStyle](runtime/ComicLayerStyle.cs) 提供通用 2.5D 多层景深视差容器及实时 GPU 漫画印刷／特效能力：
   - `AddTextureLayer(texture, depth, idleDrift, idlePeriod, modulate)` 按深度自动预留 Overscan 防露边余量，并支持通过可选 `ComicLayerStyle` 重载或 `ApplyComicStyle(target, style, layerSize)` 为各图层与独立道具挂载单遍 Compatibility shader [comic_layer](shaders/comic_layer.gdshader)（屏幕/图层空间可选 45° 抗锯齿 Ben-Day 网点、`ScreenSpaceDots` 切换、景深分级透明外轮廓黑边、结构折线边、调色与空气雾），退出场景树或清理时自动释放材质；
@@ -187,7 +187,7 @@ GDScript 可调用同名方法，`Configure` 的五个参数须完整提供；�
 - [UiArrow](runtime/UiArrow.cs)：`PointFrom(visual, anchor, tip, color)` 从显式锚点绘制箭头；`anchor` 使用来源视觉节点局部坐标，`tip` 使用箭头本地坐标。`Path` 默认 `UiArrowPath.Curved`，设为 `UiArrowPath.Straight` 使用带描边箭头和流动箭纹的直线。
   `PointBetween(from, to, color, gap = 6)` 自动连接两个控件朝向彼此的边缘，支持变换、缩放和旋转；间隔单位为箭头局部坐标。重叠或没有有效间隙时不绘制。绘制时读取最新变换，不会落后于布局 Tween。`Origin`、`Tip` 与 `HasSegment` 可读取当前几何。
   `UpdateSurface(seconds)` 由宿主提供非负秒数；同一时间保持相同流动位置，不读取系统时间或随机数。`SetDetail(2 / 1 / 0)` 分别使用流动箭纹与微光／静态箭纹／静态实线，宿主暂停时保持时间。装饰节点忽略鼠标，不处理目标合法性或输入。
-- [UiShaders](runtime/UiShaders.cs)：`CreateMaterial(name)`／C# `Material(name)` 共享 shader 程序，每次返回独立材质。可用名称包括 `card_surface`、`ambient`、`rectangle_edges`、`ripple` 及 0.5.0 的 `highlight_outline`，原始 shader 与 UID 位于 `shaders/`。
+- [UiShaders](runtime/UiShaders.cs)：`CreateMaterial(name)`／C# `Material(name)` 共享 shader 程序，每次返回独立材质。可用名称包括 `card_surface`、`ambient`、`rectangle_edges`、`rounded_frame`（单遍像素导数抗锯齿圆角边框与填充）、`ripple` 及 0.5.0 的 `highlight_outline`，原始 shader 与 UID 位于 `shaders/`。
 - [AmbientView](runtime/AmbientView.cs)：提供纹理后调用 `UpdateSurface(time, enabled, holdPointer)`，由宿主推进时间并决定是否冻结视差。
 - [UiBurst](runtime/UiBurst.cs)：配置 `Shape`（`cross`／`rays`／`segments`／`ring`）、`Ink`、`Seed`、`Particles`，调用 `EnableRipple(fractured)` 和 `Sample(progress, detailed)`。可选 `FloatingLabel`／`LabelOrigin` 用于数字弹出；节点自身不定义数字含义。粒子数应向 `UiTimeline.Animate` 申报以统一限额。
 

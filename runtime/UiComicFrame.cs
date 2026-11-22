@@ -28,6 +28,7 @@ public partial class UiComicFrame : Control
 
     public int Detail { get; private set; } = 2;
     private Texture2D? halftoneTexture;
+    private Viewport? boundViewport;
 
     public UiComicFrame()
     {
@@ -41,11 +42,22 @@ public partial class UiComicFrame : Control
     public override void _EnterTree()
     {
         halftoneTexture ??= UiHalftone.Acquire();
+        if (boundViewport != GetViewport())
+        {
+            if (boundViewport != null && GodotObject.IsInstanceValid(boundViewport))
+                boundViewport.SizeChanged -= QueueRedraw;
+            boundViewport = GetViewport();
+            if (boundViewport != null)
+                boundViewport.SizeChanged += QueueRedraw;
+        }
         QueueRedraw();
     }
 
     public override void _ExitTree()
     {
+        if (boundViewport != null && GodotObject.IsInstanceValid(boundViewport))
+            boundViewport.SizeChanged -= QueueRedraw;
+        boundViewport = null;
         if (halftoneTexture == null) return;
         halftoneTexture = null;
         UiHalftone.Release();

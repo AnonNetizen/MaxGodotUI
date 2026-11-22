@@ -10,7 +10,8 @@ public static class UiVector
     public static void DrawPolygonAA(CanvasItem canvas, Vector2[] polygon, Color color, float feather = 1.25f)
     {
         if (polygon.Length < 3 || color.A <= 0.001f) return;
-        if (feather <= 0.01f)
+        float effFeather = ResolveFeather(canvas, feather);
+        if (effFeather <= 0.01f)
         {
             canvas.DrawColoredPolygon(polygon, color);
             return;
@@ -54,10 +55,10 @@ public static class UiVector
             if (ni == Vector2.Zero) continue;
 
             int b0 = vCount;
-            verts[vCount] = a;                cols[vCount++] = color;
-            verts[vCount] = b;                cols[vCount++] = color;
-            verts[vCount] = b + ni * feather; cols[vCount++] = clear;
-            verts[vCount] = a + ni * feather; cols[vCount++] = clear;
+            verts[vCount] = a;                   cols[vCount++] = color;
+            verts[vCount] = b;                   cols[vCount++] = color;
+            verts[vCount] = b + ni * effFeather; cols[vCount++] = clear;
+            verts[vCount] = a + ni * effFeather; cols[vCount++] = clear;
 
             idx[iCount++] = b0; idx[iCount++] = b0 + 1; idx[iCount++] = b0 + 2;
             idx[iCount++] = b0; idx[iCount++] = b0 + 2; idx[iCount++] = b0 + 3;
@@ -73,19 +74,19 @@ public static class UiVector
                     float mLen = mid.Length();
                     Vector2 mNorm = mLen > 0.001f ? mid / mLen : new Vector2(-ni.Y * sign, ni.X * sign);
                     int c0 = vCount;
-                    verts[vCount] = b;                   cols[vCount++] = color;
-                    verts[vCount] = b + ni * feather;    cols[vCount++] = clear;
-                    verts[vCount] = b + mNorm * feather; cols[vCount++] = clear;
-                    verts[vCount] = b + nj * feather;    cols[vCount++] = clear;
+                    verts[vCount] = b;                      cols[vCount++] = color;
+                    verts[vCount] = b + ni * effFeather;    cols[vCount++] = clear;
+                    verts[vCount] = b + mNorm * effFeather; cols[vCount++] = clear;
+                    verts[vCount] = b + nj * effFeather;    cols[vCount++] = clear;
                     idx[iCount++] = c0; idx[iCount++] = c0 + 1; idx[iCount++] = c0 + 2;
                     idx[iCount++] = c0; idx[iCount++] = c0 + 2; idx[iCount++] = c0 + 3;
                 }
                 else
                 {
                     int c0 = vCount;
-                    verts[vCount] = b;                cols[vCount++] = color;
-                    verts[vCount] = b + ni * feather; cols[vCount++] = clear;
-                    verts[vCount] = b + nj * feather; cols[vCount++] = clear;
+                    verts[vCount] = b;                   cols[vCount++] = color;
+                    verts[vCount] = b + ni * effFeather; cols[vCount++] = clear;
+                    verts[vCount] = b + nj * effFeather; cols[vCount++] = clear;
                     idx[iCount++] = c0; idx[iCount++] = c0 + 1; idx[iCount++] = c0 + 2;
                 }
             }
@@ -106,7 +107,7 @@ public static class UiVector
         int n = pts.Length;
         if (n < 2 || (closed && n < 3)) return;
 
-        float effFeather = Math.Max(0.25f, feather);
+        float effFeather = Math.Max(0.25f, ResolveFeather(canvas, feather));
         float coreHalf = Math.Max(0.2f, (width - effFeather) * 0.5f);
         float outerHalf = coreHalf + effFeather;
 
@@ -211,6 +212,16 @@ public static class UiVector
 
     public static void DrawLineAA(CanvasItem canvas, Vector2 from, Vector2 to, Color color, float width, float feather = 1.2f)
         => DrawPolylineAA(canvas, [from, to], color, width, closed: false, feather);
+
+    private static float ResolveFeather(CanvasItem canvas, float feather)
+    {
+        if (feather <= 0.01f) return 0f;
+        if (!canvas.IsInsideTree()) return feather;
+        Transform2D xform = (canvas.GetViewport()?.GetFinalTransform() ?? Transform2D.Identity) * canvas.GetGlobalTransformWithCanvas();
+        float scale = MathF.Min(xform.X.Length(), xform.Y.Length());
+        if (!float.IsFinite(scale) || scale <= 0.001f) return feather;
+        return feather / Math.Clamp(scale, 0.25f, 2.0f);
+    }
 
     private static Vector2[] CleanPoints(Vector2[] source, bool closed)
     {

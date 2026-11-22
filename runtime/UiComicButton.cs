@@ -273,6 +273,7 @@ public partial class UiComicButton : Button
     {
         public UiComicButton OwnerButton = null!;
         private Texture2D? halftoneTexture;
+        private Viewport? boundViewport;
 
         public ComicButtonVisual()
         {
@@ -283,11 +284,22 @@ public partial class UiComicButton : Button
         public override void _EnterTree()
         {
             halftoneTexture ??= UiHalftone.Acquire();
+            if (boundViewport != GetViewport())
+            {
+                if (boundViewport != null && GodotObject.IsInstanceValid(boundViewport))
+                    boundViewport.SizeChanged -= QueueRedraw;
+                boundViewport = GetViewport();
+                if (boundViewport != null)
+                    boundViewport.SizeChanged += QueueRedraw;
+            }
             QueueRedraw();
         }
 
         public override void _ExitTree()
         {
+            if (boundViewport != null && GodotObject.IsInstanceValid(boundViewport))
+                boundViewport.SizeChanged -= QueueRedraw;
+            boundViewport = null;
             if (halftoneTexture == null) return;
             halftoneTexture = null;
             UiHalftone.Release();
