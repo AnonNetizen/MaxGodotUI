@@ -9,11 +9,17 @@ uniform float dissolve = 0.0;
 uniform bool antialias_edges = true;
 uniform vec4 dissolve_ink : source_color = vec4(1.0, 0.44, 0.28, 1.0);
 uniform float halftone_foil = 0.0;
+uniform float ambient_sheen = 0.0;
+uniform vec2 art_tilt = vec2(0.0);
 varying vec4 modulation;
 void vertex() { modulation = COLOR; }
 void fragment() {
-    vec4 tex = texture(TEXTURE, UV) * modulation;
     vec2 local_uv = (UV - art_region.xy) / art_region.zw;
+    vec2 t = clamp(art_tilt, vec2(-0.022), vec2(0.022));
+    float inset = max(abs(t.x), abs(t.y));
+    vec2 shifted_local = mix(vec2(inset), vec2(1.0 - inset), local_uv) + t;
+    vec2 sample_uv = art_region.xy + clamp(shifted_local, vec2(0.0), vec2(1.0)) * art_region.zw;
+    vec4 tex = texture(TEXTURE, sample_uv) * modulation;
     vec2 edge = smoothstep(vec2(0.0), max(fwidth(local_uv), vec2(0.000001)), min(local_uv, vec2(1.0) - local_uv));
     float sweep = local_uv.x * 0.72 + local_uv.y * 0.28 - pointer.x * 0.55 - pointer.y * 0.16;
     float band = exp(-pow((sweep - 0.23) * 8.5, 2.0));
@@ -27,6 +33,13 @@ void fragment() {
         foil_pattern = mix(1.0, 0.65 + 0.85 * dot_dot, halftone_foil);
     }
     tex.rgb += sheen * (band + secondary) * strength * 0.26 * foil_pattern + vec3(0.75, 0.94, 1.0) * rim_catch * strength;
+    if (ambient_sheen > 0.001) {
+        float amb_phase = fract(clock * 0.21 + art_region.x * 3.7 + art_region.y * 5.3);
+        float amb_sweep = local_uv.x * 0.72 + local_uv.y * 0.28 - (amb_phase * 2.5 - 0.75);
+        float amb_band = exp(-pow(amb_sweep * 7.2, 2.0));
+        vec3 amb_tint = 0.58 + 0.42 * cos(vec3(0.0, 1.7, 3.2) + amb_sweep * 6.5 + clock * 0.45);
+        tex.rgb += amb_tint * amb_band * ambient_sheen * 0.22 * foil_pattern;
+    }
     float scan = smoothstep(local_uv.y - 0.032, local_uv.y + 0.032, reveal * 1.08);
     float scan_line = exp(-abs(local_uv.y - reveal) * 85.0) * step(reveal, 0.99);
     tex.rgb += vec3(0.32, 0.92, 0.96) * scan_line * 0.65;

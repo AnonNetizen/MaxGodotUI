@@ -35,11 +35,17 @@ await tween.finished
 
 ## 0.8.0 斜切／星芒漫画按钮、白边气泡与双色色散扩展
 
-- [UiComicButton](runtime/UiComicButton.cs) 继承 `Godot.Button`，通过透明 `StyleBoxEmpty` 配合底层独立绘制节点渲染 `"skew"`（斜切平行四边形）、`"starburst"`（24 齿双层爆炸星芒）与 `"cut"`（切角标牌）按钮，内置双色错位硬阴影、Ben-Day 网点、扫光、挤压回弹与宿主驱动星芒脉冲，保留 `Button` 全套信号与输入兼容；`ConfigureStyle(...)`、`SetDetail(2/1/0)`、`UpdatePulse(clock)`。
+- [UiComicButton](runtime/UiComicButton.cs) 继承 `Godot.Button`，通过透明 `StyleBoxEmpty` 配合底层独立绘制节点渲染 `"skew"`（斜切平行四边形）、`"starburst"`（24 齿双层爆炸星芒）与 `"cut"`（切角标牌）按钮，内置双色错位硬阴影、Ben-Day 网点、扫光、弹性悬停/挤压回弹及 `IdlePulse`/`PulseSpeed` 宿主驱动待机呼吸与星芒脉冲，保留 `Button` 全套信号与输入兼容；`ConfigureStyle(...)`、`SetDetail(2/1/0)`、`UpdatePulse(clock)`。
+- [UiJuice](runtime/UiJuice.cs) 提供不改节点路径的多控件同步待机浮游与整卡悬停编组器 `UiFloatRig`（支持刚体移动 `UiComicButton` 并支持 `TriggerEntrance` 弹性滑入），以及基于 `UiTimeline` 的静态触感原语 `UiJuice`（`Punch` 挤压轻弹、`RollInt` 滚动跳字、`SlamStamp` 重锤印章、`EnterElastic` 回弹进入）。
 - [UiComicFrame](runtime/UiComicFrame.cs) 为输入透明的漫画分镜与尖尾呐喊气泡控件，支持自定义斜切／梯形轮廓、米白外白边（Gutter）、双色错位硬影、网点底纹与无缝黑墨气泡尖尾；`ConfigureFrame(...)`、`ConfigureBubble(...)`、`SetDetail(2/1/0)`。
 - [UiHalftone](runtime/UiHalftone.cs) 提供引用计数的共享无缝 45° Ben-Day 圆点贴图（`Acquire()` / `Release()` / `DrawPolygon(...)`），供漫画分镜、按钮与宿主面板单次 Draw Call 裁切绘制印刷网点并在退出时零泄漏释放。
 - [UiVector](runtime/UiVector.cs) 提供带 1.2px 边缘 Alpha 羽化的抗锯齿多边形与折线绘制（`DrawPolygonAA` / `DrawPolylineAA` / `DrawLineAA`），保证无 2D MSAA 的 GL Compatibility 后端下斜切牌名条、按钮、星芒与尖尾气泡依然平滑无锯齿。
 - 既有 `0.7.0` 组件向后兼容扩展：`UiComicPanel` / `comic_panel` 新增 `ConfigurePop(...)`（斜切 `skew_x`、双色阴影 `shadow_color_a/b` 与波普网点模式）；`UiProjectile`、`UiBurst`、`UiComicCallout`、`UiBannerSlash` 新增双色色散与黑墨飞溅属性；`UiSpeedlines` / `comic_speedlines` 新增 `SecondaryInk` 支持双色交替速度线。
+- [UiParallaxBackdrop](runtime/UiParallaxBackdrop.cs)、[UiParallaxFx](runtime/UiParallaxFx.cs) 与 [ComicLayerStyle](runtime/ComicLayerStyle.cs) 提供通用 2.5D 多层景深视差容器及实时 GPU 漫画印刷／特效能力：
+  - `AddTextureLayer(texture, depth, idleDrift, idlePeriod, modulate)` 按深度自动预留 Overscan 防露边余量，并支持通过可选 `ComicLayerStyle` 重载或 `ApplyComicStyle(target, style, layerSize)` 为各图层与独立道具挂载单遍 Compatibility shader [comic_layer](shaders/comic_layer.gdshader)（屏幕/图层空间可选 45° 抗锯齿 Ben-Day 网点、`ScreenSpaceDots` 切换、景深分级透明外轮廓黑边、结构折线边、调色与空气雾），退出场景树或清理时自动释放材质；
+  - `AddParallaxChild` / `AddMotionBob` / `AddMotionSwing` / `AddMotionSlide` / `AddMotionCruise` / `AddMotionPulseScale` 支持任意景深夹层（含 `UiSceneAtmosphere`）与确定性组件运动；
+  - `UpdateSurface(time, delta, normalizedPointer, detail, frozen)` 实现平滑指针阻尼、暂停完全冻结与 `Detail`（2/1/0）三级同步（同步分发至所有 `UiParallaxFx` 与 `ComicLayerStyle` 材质）；
+  - `UiParallaxFx` 封装单遍 Compatibility shader [comic_holo_ring](shaders/comic_holo_ring.gdshader)（旋转全息环 / 舷窗扫描弧 / 双层六角锁）、[comic_energy_fx](shaders/comic_energy_fx.gdshader)（离子喷焰与脉冲环 / 升腾光柱 / 流水灯条 / 扫描光幕）与 [comic_beacon_spark](shaders/comic_beacon_spark.gdshader)（呼吸星标灯 / 闪烁星群 / 雷达波纹 / 周期电弧），离树自动释放材质并保留 `AmbientView` 向后兼容。
 
 ## 0.7.0 美漫面板、速度线、爆发词与斜切横幅
 
@@ -170,7 +176,7 @@ GDScript 可调用同名方法，`Configure` 的五个参数须完整提供；�
 
 同一目标开始新过渡时结束旧过渡；达到 `MaxEffects`／`MaxParticles` 预算时结束最早的过渡，单项超预算立即结束。`Immediate` 跳过排队，`DurationLimit` 限制新过渡时长；切换设置时宿主调用 `FinishAll()` 同步现有过渡。`Clear(root, false)` 取消而不调用采样或完成；已释放或离树目标在推进时移除，不回调；调度器退出时丢弃队列。旧 `UiMotion` 保留 Tween 返回值与树暂停约定，用于原有调用。
 
-[SurfaceMotion](runtime/SurfaceMotion.cs) 是 `RefCounted`，只操作指定 `Visual` 子控件。宿主配置惯性模式、稳定显示、静止漂移、选中、阅读起点、相位、偏移及震动开关，再调用 `Step(delta, pointer, normalized, enabled, frozen, triggerSpeed, force)`。`pointer` 是同一画布坐标中的指针，`normalized` 是相对稳定槽位的归一化坐标。`SetHover(value, pointer, direction, enabled)`、`Trigger()`、`Shake()` 启动反馈；角度限于 ±3°，读取区域静止后收稳，禁用时可在暂停中立即复位。`Transformed` 信号供宿主同步可见命中或连线。可选 `Shadow` 同步抬升阴影，`Impact`／`Triggered` 提供样式反馈值。组件不修改布局槽位，不接收游戏实例或随机源。
+[SurfaceMotion](runtime/SurfaceMotion.cs) 是 `RefCounted`，只操作指定 `Visual` 子控件。宿主配置惯性模式、稳定显示、静止漂移、`IdleEnabled`（可配待机摇摆角／垂直浮沉／微呼吸速度）、`Dragging`（拖拽速度甩尾最高至 `MaxDragBankDegrees`）、`HoverScaleBoost`、选中、阅读起点、相位、偏移及震动开关，再调用 `Step(delta, pointer, normalized, enabled, frozen, triggerSpeed, force)`。`pointer` 是同一画布坐标中的指针，`normalized` 是相对稳定槽位的归一化坐标。`SetHover(value, pointer, direction, enabled)`、`Trigger()`/`JuiceUp(intensity)`、`Shake()` 启动挤压拉伸与震动反馈；非拖拽悬停角度限于 `±MaxHoverTiltDegrees`（默认 ±3°），读取区域静止后收稳，禁用时可在暂停中立即复位。`CurrentTiltDegrees` 与 `Transformed` 信号供宿主同步插画视差、可见命中或连线。可选 `Shadow` 同步抬升阴影，`Impact`／`Triggered` 提供样式反馈值。`card_surface` 另支持可选 `ambient_sheen`（休息态周期全息微扫）与 `art_tilt`（框内 2.5D 插画微视差）。组件不修改布局槽位，不接收游戏实例或随机源。
 
 ### 控件、纹理与几何
 

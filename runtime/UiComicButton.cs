@@ -14,6 +14,9 @@ public partial class UiComicButton : Button
     [Export] public float HalftoneStrength { get; set; } = 0.22f;
     [Export] public float HalftoneScale { get; set; } = 10f;
     [Export] public float TiltDegrees { get; set; }
+    [Export] public bool IdlePulse { get; set; }
+    [Export] public float IdlePhase { get; set; }
+    [Export] public float PulseSpeed { get; set; } = 3.8f;
 
     [Export] public Color FillColor { get; set; } = new(0.14f, 0.16f, 0.34f, 1.0f);
     [Export] public Color HoverFillColor { get; set; } = new(0.20f, 0.24f, 0.48f, 1.0f);
@@ -33,8 +36,10 @@ public partial class UiComicButton : Button
 
     private readonly ComicButtonVisual visual;
     private float hoverAmount;
+    private float hoverVelocity;
     private float pressAmount;
     private float sheenProgress = -1f;
+    private float autoSheenProgress = -1f;
     private bool pointerOver;
     private bool pointerDown;
     private bool lastDisabled;
@@ -105,6 +110,8 @@ public partial class UiComicButton : Button
         if (Detail < 2)
         {
             sheenProgress = -1f;
+            autoSheenProgress = -1f;
+            hoverVelocity = 0f;
             hoverAmount = pointerOver ? 1f : 0f;
             pressAmount = pointerDown ? 1f : 0f;
             ApplyAnimatedTransform();
@@ -116,6 +123,19 @@ public partial class UiComicButton : Button
     {
         pulseClock = clock;
         pulseActive = Detail == 2 && !Disabled && !pointerOver && !pointerDown;
+        float nextAutoSheen = -1f;
+        if (IdlePulse && pulseActive && ShapeMode != "starburst")
+        {
+            float cycle = (float)((pulseClock + IdlePhase) % 4.5);
+            if (cycle < 0f) cycle += 4.5f;
+            if (cycle < 0.42f)
+                nextAutoSheen = Mathf.Lerp(-0.08f, 1.18f, cycle / 0.42f);
+        }
+        if (Math.Abs(nextAutoSheen - autoSheenProgress) > 0.001f)
+        {
+            autoSheenProgress = nextAutoSheen;
+            visual.QueueRedraw();
+        }
         ApplyAnimatedTransform();
     }
 
@@ -130,7 +150,11 @@ public partial class UiComicButton : Button
     private void OnPointerEnter()
     {
         pointerOver = true;
-        if (Detail == 2 && !Disabled) sheenProgress = -0.1f;
+        if (Detail == 2 && !Disabled)
+        {
+            sheenProgress = -0.1f;
+            hoverVelocity = Math.Max(hoverVelocity, 5.5f);
+        }
         visual.QueueRedraw();
     }
 
@@ -168,19 +192,25 @@ public partial class UiComicButton : Button
 
         if (Detail < 2)
         {
+            hoverVelocity = 0f;
             if (Math.Abs(hoverAmount - targetHover) > 0.001f || Math.Abs(pressAmount - targetPress) > 0.001f)
             {
                 hoverAmount = targetHover;
                 pressAmount = targetPress;
                 dirty = true;
             }
-            if (sheenProgress >= -0.2f) { sheenProgress = -1f; dirty = true; }
+            if (sheenProgress >= -0.2f || autoSheenProgress >= -0.2f) { sheenProgress = -1f; autoSheenProgress = -1f; dirty = true; }
         }
         else
         {
-            float step = dt * 16f;
-            if (Math.Abs(hoverAmount - targetHover) > 0.001f)
-            { hoverAmount = Mathf.Lerp(hoverAmount, targetHover, Math.Min(1f, step)); dirty = true; }
+            if (Math.Abs(hoverAmount - targetHover) > 0.001f || Math.Abs(hoverVelocity) > 0.01f)
+            {
+                hoverVelocity += ((targetHover - hoverAmount) * 260f - hoverVelocity * 18f) * dt;
+                hoverAmount = Math.Clamp(hoverAmount + hoverVelocity * dt, -0.05f, 1.22f);
+                if (Math.Abs(hoverAmount - targetHover) < 0.001f && Math.Abs(hoverVelocity) < 0.01f)
+                { hoverAmount = targetHover; hoverVelocity = 0f; }
+                dirty = true;
+            }
             if (Math.Abs(pressAmount - targetPress) > 0.001f)
             { pressAmount = Mathf.Lerp(pressAmount, targetPress, Math.Min(1f, dt * 24f)); dirty = true; }
             if (sheenProgress >= -0.2f && sheenProgress <= 1.25f)
@@ -203,25 +233,41 @@ public partial class UiComicButton : Button
         PivotOffset = Size / 2f;
         if (Detail < 2 || Disabled)
         {
+            hoverVelocity = 0f;
             Scale = Vector2.One;
             RotationDegrees = TiltDegrees;
             visual.Position = Vector2.Zero;
             return;
         }
 
-        float pulse = pulseActive && ShapeMode == "starburst" ? MathF.Sin((float)pulseClock * 3.8f) * 0.028f : 0f;
-        float pulseRot = pulseActive && ShapeMode == "starburst" ? MathF.Sin((float)pulseClock * 2.4f) * 1.15f : 0f;
-        float hoverScale = ShapeMode == "starburst" ? 0.065f : 0.028f;
-        float sx = 1f + hoverAmount * hoverScale + pressAmount * 0.045f + pulse;
-        float sy = 1f + hoverAmount * hoverScale - pressAmount * 0.065f + pulse;
+        float speed = PulseSpeed > 0.1f ? PulseSpeed : 3.8f;
+        float pulse = 0f;
+        float pulseRot = 0f;
+        if (pulseActive)
+        {
+            if (ShapeMode == "starburst")
+            {
+                pulse = MathF.Sin((float)pulseClock * speed) * 0.028f;
+                pulseRot = MathF.Sin((float)pulseClock * (speed * 0.63f)) * 1.15f;
+            }
+            else if (IdlePulse)
+            {
+                pulse = MathF.Sin((float)pulseClock * 2.4f + IdlePhase) * 0.014f;
+                pulseRot = MathF.Sin((float)pulseClock * 1.6f + IdlePhase) * 0.45f;
+            }
+        }
+        float hoverScale = ShapeMode == "starburst" ? 0.068f : 0.036f;
+        float clampedHover = Math.Max(0f, hoverAmount);
+        float sx = 1f + clampedHover * hoverScale + pressAmount * 0.055f + pulse;
+        float sy = 1f + clampedHover * hoverScale - pressAmount * 0.075f + pulse;
         Scale = new Vector2(sx, sy);
         RotationDegrees = TiltDegrees + pulseRot;
-        visual.Position = new Vector2(pressAmount * 2f - hoverAmount * 1.5f, pressAmount * 3f - hoverAmount * 2f);
+        visual.Position = new Vector2(pressAmount * 2f - clampedHover * 1.5f, pressAmount * 3f - clampedHover * 2.5f);
     }
 
     internal float HoverAmount => hoverAmount;
     internal float PressAmount => pressAmount;
-    internal float SheenProgress => sheenProgress;
+    internal float ActiveSheenProgress => sheenProgress >= -0.05f ? sheenProgress : autoSheenProgress;
 
     private partial class ComicButtonVisual : Control
     {
@@ -253,8 +299,8 @@ public partial class UiComicButton : Button
             if (w < 6f || h < 6f) return;
 
             bool disabled = OwnerButton.Disabled;
-            float hover = disabled ? 0f : OwnerButton.HoverAmount;
-            float press = disabled ? 0f : OwnerButton.PressAmount;
+            float hover = disabled ? 0f : Math.Clamp(OwnerButton.HoverAmount, 0f, 1f);
+            float press = disabled ? 0f : Math.Clamp(OwnerButton.PressAmount, 0f, 1f);
             Color fill = disabled
                 ? OwnerButton.DisabledFillColor
                 : OwnerButton.FillColor.Lerp(OwnerButton.HoverFillColor, hover).Lerp(OwnerButton.PressedFillColor, press);
@@ -314,10 +360,11 @@ public partial class UiComicButton : Button
                 UiHalftone.DrawPolygon(this, halftoneTexture, poly, htColors, Math.Max(7.5f, OwnerButton.HalftoneScale));
             }
 
-            // Hover diagonal comic sheen stripe.
-            if (OwnerButton.Detail == 2 && OwnerButton.SheenProgress >= -0.05f && OwnerButton.SheenProgress <= 1.15f && !disabled)
+            // Hover or idle comic sheen stripe.
+            float sheen = OwnerButton.ActiveSheenProgress;
+            if (OwnerButton.Detail == 2 && sheen >= -0.05f && sheen <= 1.15f && !disabled)
             {
-                float sx = Mathf.Lerp(-24f, w + 24f, OwnerButton.SheenProgress);
+                float sx = Mathf.Lerp(-24f, w + 24f, sheen);
                 float bw = Math.Max(16f, w * 0.11f);
                 Vector2[] streak = [
                     new(Math.Clamp(sx, 2f, w - 2f), 2f),
