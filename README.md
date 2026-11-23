@@ -106,13 +106,13 @@ background.UpdateSurface(3.0, 0.016, Vector2.ZERO, Vector2(1280, 720))
 
 ## 0.5.0 轮廓亮边与柔光
 
-[UiHighlight](runtime/UiHighlight.cs) 是忽略输入的 `Control`，通过 [HighlightStyle](runtime/HighlightStyle.cs) 配置颜色、线宽、柔光宽度／透明度、角标长度、呼吸幅度与周期。组件不识别交互状态，宿主决定状态优先级和样式。
+[UiHighlight](runtime/UiHighlight.cs) 是忽略输入的 `Control`，通过 [HighlightStyle](runtime/HighlightStyle.cs) 配置颜色、线宽、柔光宽度／透明度、角标长度、呼吸幅度与周期，以及可选的白炽核心（`CoreBoost`）、绕框流光速度（`FlowSpeed`）与内贴边距（`InnerBleed`）。组件不识别交互状态，宿主决定状态优先级和样式。
 
 - `Source` 指定视觉控件，`SourceRect` 为空时使用来源尺寸，`Radius` 指定圆角。绘制时读取来源最新画布变换；可放在来源内部，也可放在宿主独立裁切的装饰层。来源的布局和输入范围不变。
 - `SetStyle(style, seconds = 0.14)` 从当前外观切换到新样式；`null` 淡出。重复设置同一资源不重启过渡；样式资源配置后按只读共享。
 - `Pulse(style, seconds = 0.16)` 立即应用一个临时样式，结束时恢复最新目标样式。重复调用替换当前临时反馈，不叠加。它不占用 `UiTimeline` 的临时效果预算。
-- `UpdateSurface(time, delta)` 接收宿主秒数，零增量冻结过渡和临时样式；暂停呼吸需同时保持 `time`。组件不自行推进时钟。
-- `SetDetail(2 / 1 / 0)` 对应完整／静态薄柔光／无柔光即时描边；角标始终保留。呼吸幅度最大 10%，无样式或来源不可见时不持续更新材质参数。
+- `UpdateSurface(time, delta)` 接收宿主秒数，零增量冻结过渡和临时样式；暂停呼吸与流光需同时保持 `time`。组件不自行推进时钟。
+- `SetDetail(2 / 1 / 0)` 对应完整／静态薄柔光／无柔光即时描边；角标始终保留。呼吸幅度最大 45%（默认 `0`），`Reduced`/`Off` 保持静止且关闭绕框流光，无样式或来源不可见时不持续更新材质参数。
 - `CurrentStyle`、`IsTransitioning`、`IsPulsing`、`SourceTransform` 与 `ParameterUpdates` 可供宿主检查。换父节点保留样式及过渡进度；离树时释放原生材质，重新加入后的首次更新恢复参数，不重播过渡。宿主推进时发现来源销毁也立即隐藏并释放材质。外置装饰的节点生命周期由宿主与来源一起管理。
 
 共享 [highlight_outline](shaders/highlight_outline.gdshader) 是单遍 Compatibility 距离场轮廓，使用像素导数抗锯齿，正文内部透明；不依赖图片、粒子、屏幕采样或 SubViewport。各控件材质参数独立，外部留白与裁切由宿主决定。

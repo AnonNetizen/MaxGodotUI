@@ -14,4 +14,7 @@ public partial class HighlightStyle : Resource
     [Export] public float BreathAmount { get; set; }
     [Export] public float BreathPeriod { get; set; } = 2.4f;
     [Export] public float InkBacking { get; set; }
+    [Export] public float CoreBoost { get; set; }
+    [Export] public float FlowSpeed { get; set; }
+    [Export] public float InnerBleed { get; set; }
 }

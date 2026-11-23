@@ -20,17 +20,19 @@ public partial class UiHighlight : Control
         ? GetGlobalTransformWithCanvas().AffineInverse() * Source.GetGlobalTransformWithCanvas()
         : Transform2D.Identity;
 
-    private readonly record struct Look(Color Ink, float Line, float Glow, float Opacity, float Corners, float Breath, float Period, float Backing)
+    private readonly record struct Look(Color Ink, float Line, float Glow, float Opacity, float Corners, float Breath, float Period, float Backing, float Core, float Flow, float Bleed)
     {
         public static Look From(HighlightStyle? style) => style == null ? default :
-            new(style.Ink, Math.Clamp(style.LineWidth, 0, 8), Math.Clamp(style.GlowWidth, 0, 32),
+            new(style.Ink, Math.Clamp(style.LineWidth, 0, 10), Math.Clamp(style.GlowWidth, 0, 40),
                 Math.Clamp(style.GlowOpacity, 0, 1), Math.Max(0, style.CornerLength),
-                Math.Clamp(style.BreathAmount, 0, .1f), Math.Max(.1f, style.BreathPeriod), Math.Clamp(style.InkBacking, 0, 1));
+                Math.Clamp(style.BreathAmount, 0, .45f), Math.Max(.1f, style.BreathPeriod), Math.Clamp(style.InkBacking, 0, 1),
+                Math.Clamp(style.CoreBoost, 0, 1), Math.Max(0, style.FlowSpeed), Math.Clamp(style.InnerBleed, 0, 4));
         public Look Blend(Look other, float t) => new(Ink.Lerp(other.Ink, t),
             Mathf.Lerp(Line, other.Line, t), Mathf.Lerp(Glow, other.Glow, t),
             Mathf.Lerp(Opacity, other.Opacity, t), Mathf.Lerp(Corners, other.Corners, t),
             Mathf.Lerp(Breath, other.Breath, t), Mathf.Lerp(Period, other.Period, t),
-            Mathf.Lerp(Backing, other.Backing, t));
+            Mathf.Lerp(Backing, other.Backing, t), Mathf.Lerp(Core, other.Core, t),
+            Mathf.Lerp(Flow, other.Flow, t), Mathf.Lerp(Bleed, other.Bleed, t));
     }
     private ShaderMaterial? shaderMaterial;
     private Look start, current, destination;
@@ -96,7 +98,7 @@ public partial class UiHighlight : Control
         }
         Visible = Source.IsVisibleInTree() && (current.Ink.A > .001f || IsTransitioning);
         if (!Visible) return;
-        if (Detail == 2 && current.Breath > 0 && clock != time) { clock = time; parametersDirty = true; }
+        if (Detail == 2 && (current.Breath > 0 || current.Flow > 0) && clock != time) { clock = time; parametersDirty = true; }
         ApplyParameters();
         // Resolve at draw time, after the host's layout tweens and visual springs.
         QueueRedraw();
@@ -109,11 +111,15 @@ public partial class UiHighlight : Control
         shaderMaterial.SetShaderParameter("ink", current.Ink);
         shaderMaterial.SetShaderParameter("line_width", current.Line);
         shaderMaterial.SetShaderParameter("glow_width", Detail == 0 ? 0 : Detail == 1 ? Math.Min(3, current.Glow) : current.Glow);
-        shaderMaterial.SetShaderParameter("glow_opacity", Detail == 1 ? current.Opacity * .55f : current.Opacity);
+        shaderMaterial.SetShaderParameter("glow_opacity", Detail == 1 ? current.Opacity * .65f : current.Opacity);
         shaderMaterial.SetShaderParameter("corner_length", current.Corners);
         shaderMaterial.SetShaderParameter("ink_backing", current.Backing);
         shaderMaterial.SetShaderParameter("brightness", Detail == 2 && current.Breath > 0
             ? 1f - current.Breath * .5f + current.Breath * .5f * MathF.Sin((float)(clock * Math.Tau / Math.Max(.1, current.Period))) : 1f);
+        shaderMaterial.SetShaderParameter("core_boost", current.Core);
+        shaderMaterial.SetShaderParameter("flow_speed", Detail == 2 ? current.Flow : 0f);
+        shaderMaterial.SetShaderParameter("inner_bleed", current.Bleed);
+        shaderMaterial.SetShaderParameter("clock", Detail == 2 ? (float)clock : 0f);
         parametersDirty = false; ParameterUpdates++;
     }
 
@@ -134,7 +140,8 @@ public partial class UiHighlight : Control
         Color tint = Colors.White;
         for (Node? node = Source; node != null && !node.IsAncestorOf(this); node = node.GetParent())
             if (node is CanvasItem item) tint *= item.Modulate;
-        DrawRect(rect.Grow(Math.Max(4, current.Glow + current.Line + 1)), tint);
+        float margin = Math.Max(6f, current.Glow * 1.25f + current.Line + (current.Corners > 0 ? 8f : 0f) + 2f);
+        DrawRect(rect.Grow(margin), tint);
     }
 
     private void ReleaseMaterial() { Material = null; shaderMaterial?.Dispose(); shaderMaterial = null; parametersDirty = true; drawnRadius = -1; }
