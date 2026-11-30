@@ -1,388 +1,933 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MaxGodotUI;
 
-/// <summary>Generic arc-fan interactive 2D hand dock supporting arc layout, hover lift, click selection, and drag aiming.</summary>
+public sealed record UiHandArrivalPose(Vector2 Center, Vector2 Size, float Angle);
+
+public sealed record UiHandDiscardSpec(long Id, Vector2 Destination, string Tag, Color Accent);
+
+/// <summary>Generic arc-fan hand dock supporting incremental synchronization, draw/discard curves, hover inspection, selection, and native drag/aiming.</summary>
 [GlobalClass]
 public partial class UiHandFan : Control
 {
-    private sealed class CardSlot
+    private readonly record struct SlotPose(Vector2 Center, float Angle, Vector2 CardSize)
     {
-        public required int Index;
-        public required Control Holder;
-        public required Control Visual;
-        public required Button HitButton;
-        public required Vector2 BasePosition;
-        public required float BaseAngle;
-        public bool Hovered;
-        public float HoverLerp;
+        public bool Contains(Vector2 point) => new Rect2(-CardSize / 2, CardSize)
+            .HasPoint((point - Center).Rotated(-Angle));
     }
 
-    [Export] public string SlotNamePrefix { get; set; } = "HandSlot";
-    [Export] public float CardSpacing { get; set; } = 16f;
-    [Export] public float FanArcDrop { get; set; } = 18f;
-    [Export] public float FanMaxDegrees { get; set; } = 6f;
-    [Export] public float HoverLift { get; set; } = 28f;
-    [Export] public float SelectedLift { get; set; } = 32f;
-    [Export] public float DragThreshold { get; set; } = 12f;
-
-    public HighlightStyle? SelectionHighlightStyle { get; set; }
-    public Color AimArrowColor { get; set; } = new("00E6FF");
-    public int SelectedIndex { get; private set; } = -1;
-    public int DraggingIndex { get; private set; } = -1;
-    public int Detail { get; private set; } = 2;
-
-    public event Action<int?>? CardHovered;
-    public event Action<int?>? CardSelected;
-    public event Action<int, Vector2>? CardDragMoved;
-    public event Action<int, Vector2>? CardDragDropped;
-    public event Action<int>? CardDragCancelled;
-
-    private readonly List<CardSlot> slots = [];
+    private readonly Dictionary<long, Control> items = [];
+    private readonly Dictionary<long, Tween> movements = [];
+    private readonly Dictionary<long, Control> drawBacks = [];
+    private readonly HashSet<long> departing = [];
+    private readonly Dictionary<long, SlotPose> slots = [];
+    private readonly Control discardMotionHost = new() { Name = "DiscardMotionHost", MouseFilter = MouseFilterEnum.Ignore };
     private UiHighlight? selectionHighlight;
-    private UiArrow? dragArrow;
-    private Control? dragOverlayLayer;
-    private int pressedIndex = -1;
-    private Vector2 pressStartPos;
-    private bool suppressNextPress;
-    private double clock;
-    private double dealElapsed;
-    private bool dealActive;
-    private Vector2 cardSize = new(198, 277);
+    private UiTimeline? internalTimeline;
+    private double internalClock;
+    private long[] order = [];
+    private long[] fanOrder = [];
+    private long? hovered, selected, highlightedId, pressed, dragging;
+    private Vector2 pointer, lastHoverSwitch;
+    private bool initialized, interactive, draggable, inspectable, suppressHover, hasPointer;
+    private bool targetedDrag;
+    private double transitionRemaining;
+    private int drawEpoch, discardEpoch;
+
+    public IReadOnlyDictionary<long, Control> Items => items;
+    public IReadOnlyList<long> Order => order;
+    public bool IsDeparting(long id) => departing.Contains(id);
+    public long? HoveredId => hovered;
+    public long? SelectedId => selected;
+    public long? DraggingId => dragging;
+    public Control? DragPreview { get; private set; }
+    public UiArrow AimArrow { get; } = new() { ZIndex = 80 };
+    public Vector2 PointerPosition => pointer;
+    public bool IsAimLegal { get; protected set; }
+    public bool IsTransitioning => transitionRemaining > 0;
+
+    public Vector2 CanvasSize { get; set; } = new(1920, 1080);
+    public Vector2 CardSize { get; set; } = new(220, 310);
+    public float HandLeft { get; set; } = 286f;
+    public float HandRight { get; set; } = 1634f;
+    public float HandCenter { get; set; } = 960f;
+    public float HandBaseY { get; set; } = 1013f;
+    public float MaxSpacing { get; set; } = 204f;
+    public float HorizontalPadding { get; set; } = 220f;
+    public float EdgeMargin { get; set; } = 110f;
+    public float ExpandedEdgeMargin { get; set; } = 190f;
+    public float ArcDrop { get; set; } = 16f;
+    public float MaxFanDegrees { get; set; } = 7f;
+    public float FanSpreadDivisor { get; set; } = 6f;
+    public float ExpandedY { get; set; } = 810f;
+    public float HoverLiftY { get; set; } = 28f;
+    public float HoverScale { get; set; } = 1.08f;
+    public float SelectedLiftY { get; set; } = 22f;
+    public float SelectedScale { get; set; } = 1f;
+    public float NeighborShiftX { get; set; } = 28f;
+    public bool MoveAimingCardToCenter { get; set; } = true;
+    public Vector2 DefaultDrawOrigin { get; set; } = new(1788, 860);
+    public Vector2 AimCenter { get; set; } = new(960, 936);
+    public Color AimLegalColor { get; set; } = new("00E6FF");
+    public Color AimBlockedColor { get; set; } = new("A45B62");
+    public Vector2 DragPreviewScale { get; set; } = new(0.65f, 0.65f);
+    public Vector2 DragPreviewOffset { get; set; } = Vector2.Zero;
+    public HighlightStyle? SelectionHighlightStyle { get; set; }
+
+    public UiTimeline? Timeline { get; set; }
+    public int TimelineChannel { get; set; } = 1;
+    public Func<int>? GetDetail { get; set; }
+    public Func<double>? GetClock { get; set; }
+    public Func<double, double> Duration { get; set; } = value => value;
+
+    public Func<Control, Control>? GetVisualSurface { get; set; }
+    public Func<Control, Control>? GetFrontLayer { get; set; }
+    public Func<Control, Control>? CreateCardBack { get; set; }
+    public Func<Control, Control?>? CreateDragPreview { get; set; }
+    public Action<Control, bool>? OnCardExpandedChanged { get; set; }
+    public Action<Control, bool>? OnCardPointerHoverChanged { get; set; }
+    public Action<Control, Vector2>? OnCardPointerMoved { get; set; }
+    public Action<Control, bool>? OnCardDraggableChanged { get; set; }
+    public Action<Control>? OnCardPlayedJuice { get; set; }
+    public Action<Control, Action>? BindVisualTransformChanged { get; set; }
+    public Action<Control, Vector2>? OnDragPreviewMoved { get; set; }
+    public Action<Control, bool>? OnDragPreviewActiveChanged { get; set; }
+
+    public Action<long?>? HoverChanged { get; set; }
+    public Func<long, bool>? RetainHover { get; set; }
+    public Func<Vector2, bool>? PointerInExplanation { get; set; }
+    public Action<long>? CardClicked { get; set; }
+    public Action<long>? DragStarted { get; set; }
+    public Action? DragCancelled { get; set; }
+    public Action<Vector2, int>? OnDrawLaunch { get; set; }
+    public Func<long, bool>? RequiresTarget { get; set; }
+    public Func<long, bool>? PointerHasLegalTarget { get; set; }
+
+    private int DetailTier => Math.Clamp(GetDetail?.Invoke() ?? 2, 0, 2);
+    private bool IsAiming(long id) => selected == id && RequiresTarget?.Invoke(id) == true;
+    private Control SurfaceOf(Control card) => GetVisualSurface?.Invoke(card) ?? card;
+    private Control FrontOf(Control card) => GetFrontLayer?.Invoke(card) ?? SurfaceOf(card);
+
+    protected UiTimeline ResolveTimeline()
+    {
+        if (Timeline != null && IsInstanceValid(Timeline))
+            return Timeline;
+        if (internalTimeline == null || !IsInstanceValid(internalTimeline))
+        {
+            internalTimeline = new UiTimeline { Name = "InternalHandTimeline" };
+            AddChild(internalTimeline);
+        }
+        return internalTimeline;
+    }
+
+    protected double ResolveClock() => GetClock?.Invoke() ?? internalClock;
 
     public UiHandFan()
     {
-        MouseFilter = MouseFilterEnum.Ignore;
-    }
-
-    public override void _Ready()
-    {
-        EnsureDecorators();
-    }
-
-    private void EnsureDecorators()
-    {
-        if (selectionHighlight == null || !IsInstanceValid(selectionHighlight))
+        Name = "Hand";
+        Size = new Vector2(1920, 1080);
+        ZIndex = 20;
+        ProcessMode = ProcessModeEnum.Pausable;
+        MouseFilter = MouseFilterEnum.Stop;
+        MouseDefaultCursorShape = CursorShape.PointingHand;
+        AddChild(discardMotionHost);
+        AddChild(AimArrow);
+        AimArrow.Size = Size;
+        MouseExited += () =>
         {
-            selectionHighlight = new UiHighlight { Name = "SelectionHighlight", Radius = 8f, ZIndex = 60 };
-            AddChild(selectionHighlight);
-        }
-        if (dragArrow == null || !IsInstanceValid(dragArrow))
-        {
-            dragArrow = new UiArrow { Name = "DragAimArrow", Path = UiArrowPath.Curved, TopLevel = true, ZIndex = 120 };
-            AddChild(dragArrow);
-        }
-        if (dragOverlayLayer != null && IsInstanceValid(dragOverlayLayer) && IsInstanceValid(dragArrow))
-        {
-            dragArrow.Size = dragOverlayLayer.Size;
-        }
-    }
-
-    public void AttachDragOverlay(Control? layer)
-    {
-        dragOverlayLayer = layer;
-        if (dragArrow != null && IsInstanceValid(dragArrow) && layer != null && IsInstanceValid(layer))
-        {
-            dragArrow.Size = layer.Size;
-        }
-    }
-
-    public void SetCards(IReadOnlyList<Control> visuals, Vector2 slotSize, int detail, bool playEntrance = true)
-    {
-        Detail = Math.Clamp(detail, 0, 2);
-        cardSize = slotSize;
-        SelectedIndex = -1;
-        DraggingIndex = -1;
-        pressedIndex = -1;
-        suppressNextPress = false;
-
-        foreach (var s in slots)
-        {
-            if (IsInstanceValid(s.Holder))
-            {
-                RemoveChild(s.Holder);
-                s.Holder.QueueFree();
-            }
-        }
-        slots.Clear();
-        EnsureDecorators();
-        selectionHighlight!.SetStyle(null, 0);
-        dragArrow!.Visible = false;
-
-        int n = visuals.Count;
-        if (n == 0) return;
-
-        float totalW = n * slotSize.X + Math.Max(0, n - 1) * CardSpacing;
-        if (totalW > Size.X - 16f && n > 1)
-        {
-            float maxStep = (Size.X - 16f - slotSize.X) / (n - 1);
-            totalW = slotSize.X + maxStep * (n - 1);
-        }
-        float stepX = n > 1 ? (totalW - slotSize.X) / (n - 1) : 0f;
-        float startX = (Size.X - totalW) * 0.5f;
-        float baseY = Math.Max(18f, Size.Y - slotSize.Y - 12f);
-
-        for (int i = 0; i < n; i++)
-        {
-            float t = n <= 1 ? 0f : (i / (float)(n - 1)) * 2f - 1f;
-            float archY = t * t * FanArcDrop;
-            float angleDeg = t * FanMaxDegrees;
-            Vector2 pos = new(startX + i * stepX, baseY + archY);
-
-            var holder = new Control
-            {
-                Name = $"{SlotNamePrefix}Holder_{i}",
-                Position = pos,
-                Size = slotSize,
-                PivotOffset = slotSize * 0.5f,
-                RotationDegrees = angleDeg,
-                MouseFilter = MouseFilterEnum.Ignore
-            };
-            AddChild(holder);
-
-            var visual = visuals[i];
-            visual.MouseFilter = MouseFilterEnum.Ignore;
-            holder.AddChild(visual);
-
-            var btn = CreateInvisibleHitButton($"{SlotNamePrefix}_{i}", slotSize);
-            holder.AddChild(btn);
-
-            int capIdx = i;
-            var slot = new CardSlot
-            {
-                Index = i,
-                Holder = holder,
-                Visual = visual,
-                HitButton = btn,
-                BasePosition = pos,
-                BaseAngle = angleDeg
-            };
-            slots.Add(slot);
-
-            btn.MouseEntered += () => OnSlotMouseEntered(capIdx);
-            btn.MouseExited += () => OnSlotMouseExited(capIdx);
-            btn.Pressed += () => OnSlotPressed(capIdx);
-            btn.GuiInput += ev => OnSlotGuiInput(capIdx, ev);
-        }
-
-        if (selectionHighlight != null && IsInstanceValid(selectionHighlight))
-            MoveChild(selectionHighlight, GetChildCount() - 1);
-
-        dealActive = playEntrance && Detail > 0;
-        dealElapsed = 0;
-        UpdateLayoutImmediate(0);
-    }
-
-    public void SetSelectedIndex(int index)
-    {
-        if (index < -1 || index >= slots.Count) index = -1;
-        if (SelectedIndex == index) return;
-        SelectedIndex = index;
-        if (selectionHighlight != null && IsInstanceValid(selectionHighlight))
-        {
-            if (index >= 0 && index < slots.Count)
-            {
-                selectionHighlight.Source = slots[index].Holder;
-                selectionHighlight.SetStyle(SelectionHighlightStyle ?? DefaultSelectionStyle(), Detail == 0 ? 0 : 0.12);
-            }
-            else
-            {
-                selectionHighlight.SetStyle(null, Detail == 0 ? 0 : 0.10);
-            }
-        }
-        CardSelected?.Invoke(SelectedIndex >= 0 ? SelectedIndex : null);
-    }
-
-    public void SetDetail(int detail)
-    {
-        Detail = Math.Clamp(detail, 0, 2);
-        selectionHighlight?.SetDetail(Detail);
-        dragArrow?.SetDetail(Detail);
+            if (dragging == null && pressed == null && !(hovered is long id &&
+                (RetainHover?.Invoke(id) == true || VisibleContains(items[id], pointer))))
+                SetHovered(null);
+        };
     }
 
     public override void _Process(double delta)
     {
-        clock += delta;
-        if (dealActive)
+        internalClock += Math.Max(0, delta);
+        if (Timeline == null && internalTimeline != null && IsInstanceValid(internalTimeline))
+            internalTimeline.Advance(TimelineChannel, delta);
+
+        transitionRemaining = Math.Max(0, transitionRemaining - delta);
+        if (hovered is long id && RetainHover?.Invoke(id) != true &&
+            items.TryGetValue(id, out var hoveredCard) &&
+            !VisibleContains(hoveredCard, pointer) && CardAt(pointer) == null)
         {
-            dealElapsed += delta;
-            if (dealElapsed >= 0.45) dealActive = false;
+            SetHovered(null);
         }
-        UpdateLayoutImmediate(delta);
-        if (selectionHighlight != null && IsInstanceValid(selectionHighlight))
-            selectionHighlight.UpdateSurface(clock, delta);
-        if (dragArrow != null && IsInstanceValid(dragArrow) && DraggingIndex >= 0 && DraggingIndex < slots.Count)
+        UpdateAim();
+        UpdateSelectionHighlight(delta);
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is not InputEventMouse mouse) return;
+        hasPointer = true;
+        pointer = GetGlobalTransformWithCanvas().AffineInverse() * mouse.Position;
+        Vector2 canvasPointer = GetGlobalTransform() * pointer;
+        if (OnCardPointerMoved != null)
         {
-            Vector2 canvasMouse = CanvasPointer();
-            dragArrow.Size = dragOverlayLayer != null && IsInstanceValid(dragOverlayLayer)
-                ? dragOverlayLayer.Size
-                : new Vector2(1920, 1080);
-            dragArrow.PointFrom(slots[DraggingIndex].Holder, cardSize * 0.5f, canvasMouse, AimArrowColor);
-            dragArrow.UpdateSurface(clock);
+            foreach (var card in items.Values) OnCardPointerMoved(card, canvasPointer);
+            if (DragPreview != null && IsInstanceValid(DragPreview))
+                OnDragPreviewMoved?.Invoke(DragPreview, canvasPointer);
         }
+        UpdateAim();
     }
 
-    private void UpdateLayoutImmediate(double delta)
+    private void UpdateSelectionHighlight(double delta)
     {
-        float dt = (float)delta;
-        float k = dt > 0f ? 1f - MathF.Exp(-18f * dt) : 1f;
-        for (int i = 0; i < slots.Count; i++)
+        if (SelectionHighlightStyle == null)
         {
-            var s = slots[i];
-            if (!IsInstanceValid(s.Holder)) continue;
-            bool isSel = SelectedIndex == i;
-            bool isDrag = DraggingIndex == i;
-            float targetHover = s.Hovered || isSel || isDrag ? 1f : 0f;
-            s.HoverLerp = dt > 0f ? Mathf.Lerp(s.HoverLerp, targetHover, k) : targetHover;
-
-            float entranceY = 0f;
-            float entranceAlpha = 1f;
-            if (dealActive)
-            {
-                float localT = Mathf.Clamp((float)((dealElapsed - i * 0.045) / 0.24), 0f, 1f);
-                float ease = 1f - MathF.Pow(1f - localT, 3f);
-                entranceY = (1f - ease) * 90f;
-                entranceAlpha = localT;
-            }
-
-            float lift = isSel || isDrag ? SelectedLift : HoverLift * s.HoverLerp;
-            Vector2 desiredPos = s.BasePosition + new Vector2(0f, -lift + entranceY);
-            float desiredRot = Mathf.Lerp(s.BaseAngle, 0f, s.HoverLerp);
-            float desiredScale = isDrag ? 1.07f : 1f + 0.055f * s.HoverLerp;
-
-            s.Holder.Position = dt > 0f ? s.Holder.Position.Lerp(desiredPos, k) : desiredPos;
-            s.Holder.RotationDegrees = dt > 0f ? Mathf.Lerp(s.Holder.RotationDegrees, desiredRot, k) : desiredRot;
-            s.Holder.Scale = dt > 0f ? s.Holder.Scale.Lerp(Vector2.One * desiredScale, k) : Vector2.One * desiredScale;
-            s.Holder.ZIndex = isDrag ? 90 : isSel ? 50 : s.Hovered ? 40 : 10 + i;
-            s.Holder.Modulate = new Color(1f, 1f, 1f, entranceAlpha);
-        }
-    }
-
-    private void OnSlotMouseEntered(int idx)
-    {
-        if (idx < 0 || idx >= slots.Count) return;
-        slots[idx].Hovered = true;
-        CardHovered?.Invoke(idx);
-    }
-
-    private void OnSlotMouseExited(int idx)
-    {
-        if (idx < 0 || idx >= slots.Count) return;
-        slots[idx].Hovered = false;
-        CardHovered?.Invoke(null);
-    }
-
-    private void OnSlotPressed(int idx)
-    {
-        if (suppressNextPress)
-        {
-            suppressNextPress = false;
+            if (selectionHighlight != null && IsInstanceValid(selectionHighlight))
+                selectionHighlight.SetStyle(null, 0);
+            highlightedId = null;
             return;
         }
-        SetSelectedIndex(SelectedIndex == idx ? -1 : idx);
+        if (selectionHighlight == null || !IsInstanceValid(selectionHighlight))
+        {
+            selectionHighlight = new UiHighlight { Name = "SelectionHighlight", Radius = 8f, ZIndex = 45 };
+            AddChild(selectionHighlight);
+        }
+        selectionHighlight.SetDetail(DetailTier);
+        if (selected is long id && !departing.Contains(id) && items.TryGetValue(id, out var card) && IsInstanceValid(card) && card.Visible)
+        {
+            if (highlightedId != id)
+            {
+                highlightedId = id;
+                selectionHighlight.Source = card;
+                selectionHighlight.SetStyle(SelectionHighlightStyle, DetailTier == 0 ? 0 : 0.12);
+            }
+            selectionHighlight.UpdateSurface(ResolveClock(), delta);
+        }
+        else if (highlightedId != null)
+        {
+            highlightedId = null;
+            selectionHighlight.SetStyle(null, DetailTier == 0 ? 0 : 0.10);
+        }
+        else
+        {
+            selectionHighlight.UpdateSurface(ResolveClock(), delta);
+        }
     }
 
-    private void OnSlotGuiInput(int idx, InputEvent ev)
+    protected virtual void UpdateAimVisual(Control card, Vector2 tip, bool legal)
     {
-        if (idx < 0 || idx >= slots.Count) return;
-        if (ev is InputEventMouseButton mb)
+        IsAimLegal = legal;
+        AimArrow.Size = CanvasSize;
+        AimArrow.SetDetail(DetailTier);
+        AimArrow.UpdateSurface(ResolveClock());
+        AimArrow.PointFrom(SurfaceOf(card), new Vector2(card.Size.X / 2, 0), tip,
+            legal ? AimLegalColor : AimBlockedColor);
+    }
+
+    protected virtual void HideAimVisual()
+    {
+        IsAimLegal = false;
+        AimArrow.Hide();
+    }
+
+    private void UpdateAim()
+    {
+        if (!hasPointer || !interactive || !draggable || selected is not long id ||
+            RequiresTarget?.Invoke(id) != true || !items.TryGetValue(id, out var card))
         {
-            if (mb.ButtonIndex == MouseButton.Right && mb.Pressed)
+            HideAimVisual();
+            return;
+        }
+        UpdateAimVisual(card, pointer, PointerHasLegalTarget?.Invoke(id) == true);
+    }
+
+    public void Synchronize(IEnumerable<long> ids, Func<long, Control> create, Action<Control> refresh,
+        bool animateInitial = false, IReadOnlyDictionary<long, Vector2>? enteringOrigins = null)
+    {
+        long[] next = ids.ToArray();
+        bool changed = !next.SequenceEqual(order);
+        foreach (long id in items.Keys.Except(next).ToArray())
+        {
+            StopMovement(id);
+            var card = items[id];
+            RemoveChild(card);
+            card.QueueFree();
+            items.Remove(id);
+            departing.Remove(id);
+        }
+        var entering = new HashSet<long>();
+        foreach (long id in next)
+        {
+            if (!items.TryGetValue(id, out var card))
             {
-                CancelDrag();
-                SetSelectedIndex(-1);
-                return;
+                card = create(id);
+                items.Add(id, card);
+                AddChild(card);
+                entering.Add(id);
+                BindVisualTransformChanged?.Invoke(card, () => { if (selected == id) UpdateAim(); });
             }
-            if (mb.ButtonIndex == MouseButton.Left)
+            refresh(card);
+            card.MouseFilter = MouseFilterEnum.Ignore;
+        }
+        order = next;
+        if (hovered is long focus && !items.ContainsKey(focus)) hovered = null;
+        if (selected is long chosen && !items.ContainsKey(chosen)) selected = null;
+        BuildSlots();
+
+        bool animateEntering = (initialized || animateInitial) && changed;
+        int detail = DetailTier;
+        var timeline = ResolveTimeline();
+        if (animateEntering && entering.Count > 0 && detail > 0)
+        {
+            drawEpoch++;
+            int epoch = drawEpoch;
+            timeline.CancelTarget(this);
+            ApplyLayout(initialized ? Duration(.20) : 0, skipIds: entering);
+
+            long[] enteringOrdered = next.Where(entering.Contains).ToArray();
+            bool full = detail >= 2;
+            bool isExplicitDraw = animateInitial || (enteringOrigins != null && enteringOrdered.Any(enteringOrigins.ContainsKey));
+            float leadIn = full && isExplicitDraw && animateInitial ? .10f : 0f;
+            float stagger = !full || enteringOrdered.Length <= 1 ? 0f
+                : isExplicitDraw ? Math.Min(.090f, .36f / (enteringOrdered.Length - 1))
+                : Math.Min(.024f, .08f / (enteringOrdered.Length - 1));
+            float perCard = !full ? .11f
+                : isExplicitDraw ? .40f
+                : Math.Max(.18f, .25f - (enteringOrdered.Length - 1) * stagger);
+            float total = leadIn + perCard + (enteringOrdered.Length - 1) * stagger;
+
+            var animItems = new (long Id, Control Card, Control Front, Vector2 Origin, bool FromDeck, Vector2 Dest, float DestAngle, Control? Back, int Index)[enteringOrdered.Length];
+            bool[] launched = new bool[enteringOrdered.Length];
+            for (int i = 0; i < enteringOrdered.Length; i++)
             {
-                if (mb.Pressed)
+                long id = enteringOrdered[i];
+                var card = items[id];
+                var front = FrontOf(card);
+                var pose = slots[id];
+                Vector2 origin = enteringOrigins != null && enteringOrigins.TryGetValue(id, out var customOrigin)
+                    ? customOrigin : DefaultDrawOrigin;
+                bool fromDeck = full && (origin - DefaultDrawOrigin).LengthSquared() < 16f && CreateCardBack != null;
+                Control? back = null;
+                if (fromDeck)
                 {
-                    pressedIndex = idx;
-                    pressStartPos = CanvasPointer();
-                    suppressNextPress = false;
+                    ClearDrawBack(id);
+                    back = CreateCardBack!(card);
+                    drawBacks[id] = back;
+                    if (front != card) front.Hide();
                 }
                 else
                 {
-                    if (DraggingIndex == idx)
+                    if (front != card) front.Show();
+                }
+                OnCardExpandedChanged?.Invoke(card, false);
+                card.PivotOffset = card.Size / 2;
+                card.ZIndex = 60 + i;
+                if (full)
+                {
+                    card.Position = origin - card.Size / 2;
+                    card.Scale = new(.62f, .62f);
+                    card.Rotation = Mathf.DegToRad(-28f + i * 4f);
+                    card.Modulate = new(1, 1, 1, 0f);
+                }
+                else
+                {
+                    card.Position = pose.Center + new Vector2(40f, 0f) - card.Size / 2;
+                    card.Scale = Vector2.One;
+                    card.Rotation = pose.Angle;
+                    card.Modulate = new(1, 1, 1, 0f);
+                }
+                animItems[i] = (id, card, front, origin, fromDeck, pose.Center, pose.Angle, back, Array.IndexOf(order, id));
+            }
+
+            transitionRemaining = double.PositiveInfinity;
+            timeline.Animate(this, total, Callable.From<float>(p =>
+            {
+                if (epoch != drawEpoch) return;
+                float elapsed = p * total;
+                for (int i = 0; i < animItems.Length; i++)
+                {
+                    var item = animItems[i];
+                    if (!IsInstanceValid(item.Card)) continue;
+                    float local = Math.Clamp((elapsed - leadIn - i * stagger) / perCard, 0f, 1f);
+                    if (local <= 0f)
                     {
-                        Vector2 dropPos = CanvasPointer();
-                        int dropped = DraggingIndex;
-                        DraggingIndex = -1;
-                        pressedIndex = -1;
-                        if (dragArrow != null && IsInstanceValid(dragArrow)) dragArrow.Visible = false;
-                        suppressNextPress = true;
-                        CardDragDropped?.Invoke(dropped, dropPos);
+                        item.Card.Modulate = new(1, 1, 1, 0f);
+                        continue;
+                    }
+                    if (!launched[i])
+                    {
+                        launched[i] = true;
+                        if (isExplicitDraw)
+                            OnDrawLaunch?.Invoke(item.Origin, i);
+                    }
+                    if (!full)
+                    {
+                        float e = UiTimeline.Ease(local);
+                        item.Card.Position = (item.Dest + new Vector2(40f * (1f - e), 0f)) - item.Card.Size / 2;
+                        item.Card.Modulate = new(1, 1, 1, e);
+                        continue;
+                    }
+
+                    float t = Mathf.Lerp(SmoothStep(local), EaseOutQuad(local), 0.55f);
+                    Vector2 ctrl = new(Mathf.Lerp(item.Origin.X, item.Dest.X, 0.42f), Math.Min(item.Origin.Y, item.Dest.Y) - 290f);
+                    Vector2 pos = QuadraticBezier(item.Origin, ctrl, item.Dest, t);
+                    item.Card.Position = pos - item.Card.Size / 2;
+                    item.Card.Rotation = Mathf.Lerp(Mathf.DegToRad(-28f + i * 4f), item.DestAngle, t);
+                    float alpha = local < 0.06f ? Mathf.Lerp(0.35f, 1f, local / 0.06f) : 1f;
+                    item.Card.Modulate = new(1, 1, 1, alpha);
+
+                    float baseScale = local < 0.52f
+                        ? Mathf.Lerp(.62f, 1.12f, EaseOutQuad(local / 0.52f))
+                        : Mathf.Lerp(1.12f, 1.00f, SmoothStep((local - 0.52f) / 0.48f));
+                    if (item.FromDeck && item.Back != null && IsInstanceValid(item.Back))
+                    {
+                        float flipX;
+                        if (local < 0.30f)
+                        {
+                            flipX = 1f;
+                            item.Back.Show();
+                            if (item.Front != item.Card) item.Front.Hide();
+                        }
+                        else if (local < 0.50f)
+                        {
+                            float fp = (local - 0.30f) / 0.20f;
+                            flipX = MathF.Max(0.06f, MathF.Cos(fp * MathF.PI * 0.5f));
+                            item.Back.Show();
+                            if (item.Front != item.Card) item.Front.Hide();
+                        }
+                        else if (local < 0.74f)
+                        {
+                            float fp = (local - 0.50f) / 0.24f;
+                            flipX = MathF.Max(0.06f, MathF.Sin(fp * MathF.PI * 0.5f));
+                            item.Back.Hide();
+                            if (item.Front != item.Card) item.Front.Show();
+                        }
+                        else
+                        {
+                            flipX = 1f;
+                            item.Back.Hide();
+                            if (item.Front != item.Card) item.Front.Show();
+                        }
+                        item.Card.Scale = new(baseScale * flipX, baseScale);
                     }
                     else
                     {
-                        pressedIndex = -1;
+                        item.Card.Scale = new(baseScale, baseScale);
                     }
                 }
-            }
-        }
-        else if (ev is InputEventMouseMotion && pressedIndex == idx)
-        {
-            Vector2 cur = CanvasPointer();
-            if (DraggingIndex < 0 && cur.DistanceTo(pressStartPos) >= DragThreshold)
+            }), TimelineChannel, Callable.From(() =>
             {
-                DraggingIndex = idx;
-                SetSelectedIndex(idx);
-                suppressNextPress = true;
-            }
-            if (DraggingIndex == idx)
-                CardDragMoved?.Invoke(idx, cur);
+                if (epoch != drawEpoch) return;
+                transitionRemaining = 0;
+                for (int i = 0; i < animItems.Length; i++)
+                {
+                    var item = animItems[i];
+                    ClearDrawBack(item.Id);
+                    if (!IsInstanceValid(item.Card)) continue;
+                    item.Card.Position = item.Dest - item.Card.Size / 2;
+                    item.Card.Rotation = item.DestAngle;
+                    item.Card.Scale = Vector2.One;
+                    item.Card.Modulate = Colors.White;
+                    item.Card.ZIndex = Math.Max(0, item.Index);
+                }
+            }));
+            initialized = true;
+            return;
+        }
+
+        drawEpoch++;
+        timeline.CancelTarget(this);
+        foreach (long id in drawBacks.Keys.ToArray()) ClearDrawBack(id);
+        transitionRemaining = 0;
+
+        foreach (long id in entering)
+        {
+            var card = items[id];
+            card.Position = ((initialized || animateInitial) ? DefaultDrawOrigin : slots[id].Center) - card.Size / 2;
+            card.Rotation = (initialized || animateInitial) ? 0 : slots[id].Angle;
+            card.Scale = (initialized || animateInitial) ? new(.65f, .65f) : Vector2.One;
+        }
+        ApplyLayout(initialized && changed ? Duration(.20) : 0, entering);
+        if (initialized && changed) transitionRemaining = Duration(entering.Count > 0 ? .28 : .20);
+        initialized = true;
+    }
+
+    private void BuildSlots()
+    {
+        slots.Clear();
+        fanOrder = order.Where(id => !departing.Contains(id)).ToArray();
+        float spacing = fanOrder.Length < 2 ? 0 : Math.Min(MaxSpacing, (HandRight - HandLeft - HorizontalPadding) / (fanOrder.Length - 1));
+        float strength = FanSpreadDivisor > 0 ? Math.Min(1, (fanOrder.Length - 1) / FanSpreadDivisor) : 1f;
+        for (int i = 0; i < fanOrder.Length; i++)
+        {
+            float u = fanOrder.Length < 2 ? 0 : (2f * i / (fanOrder.Length - 1) - 1);
+            slots[fanOrder[i]] = new(
+                new Vector2(HandCenter + (i - (fanOrder.Length - 1) / 2f) * spacing, HandBaseY + ArcDrop * u * u * strength),
+                Mathf.DegToRad(MaxFanDegrees * u * strength),
+                CardSize);
         }
     }
 
-    private void CancelDrag()
+    public void SetInteraction(bool allowClick, bool allowDrag, bool allowInspect)
     {
-        if (DraggingIndex < 0) return;
-        int prev = DraggingIndex;
-        DraggingIndex = -1;
-        pressedIndex = -1;
-        if (dragArrow != null && IsInstanceValid(dragArrow)) dragArrow.Visible = false;
-        CardDragCancelled?.Invoke(prev);
+        interactive = allowClick;
+        draggable = allowDrag;
+        inspectable = allowInspect;
+        if (OnCardDraggableChanged != null)
+            foreach (var card in items.Values) OnCardDraggableChanged(card, allowDrag);
+        if (!allowInspect) SetHovered(null);
+        UpdateAim();
     }
 
-    private Vector2 CanvasPointer()
+    public void SetSelected(long? id)
     {
-        var vp = GetViewport();
-        if (vp == null) return Vector2.Zero;
-        return vp.GetCanvasTransform().AffineInverse() * vp.GetMousePosition();
+        if (selected == id) return;
+        bool changesAim = selected is long previous && IsAiming(previous) || id is long next && RequiresTarget?.Invoke(next) == true;
+        if (hovered is long focus && items.TryGetValue(focus, out var hoveredCard))
+            OnCardPointerHoverChanged?.Invoke(hoveredCard, false);
+        selected = id;
+        hovered = null;
+        suppressHover = true;
+        ApplyLayout(Duration(changesAim ? .20 : .14));
+        UpdateAim();
     }
 
-    private static Button CreateInvisibleHitButton(string name, Vector2 size)
+    public void SuspendGesture()
     {
-        var empty = new StyleBoxEmpty();
-        var btn = new Button
+        pressed = null;
+        suppressHover = true;
+        SetHovered(null);
+        if (dragging != null) GetViewport().GuiCancelDrag();
+        HideAimVisual();
+    }
+
+    public bool CancelDrag()
+    {
+        if (dragging == null) return false;
+        GetViewport().GuiCancelDrag();
+        return true;
+    }
+
+    public long? CardAt(Vector2 point)
+    {
+        if (!new Rect2(Vector2.Zero, CanvasSize).HasPoint(point)) return null;
+        if (selected is long chosen && !departing.Contains(chosen) && items.TryGetValue(chosen, out var active) && VisibleContains(active, point)) return chosen;
+        for (int i = fanOrder.Length - 1; i >= 0; i--)
+            if (!IsAiming(fanOrder[i]) && slots[fanOrder[i]].Contains(point)) return fanOrder[i];
+        if (hovered is long id && items.TryGetValue(id, out var focus) && VisibleContains(focus, point)) return id;
+        return null;
+    }
+
+    private long? PressedCardAt(Vector2 point)
+        => hovered is long id && items.TryGetValue(id, out var hoveredCard) && VisibleContains(hoveredCard, point) ? id : CardAt(point);
+
+    public override bool _HasPoint(Vector2 point) => PointerInExplanation?.Invoke(GetGlobalTransform() * point) != true && CardAt(point) != null;
+
+    public override void _GuiInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseMotion motion)
         {
-            Name = name,
-            Position = Vector2.Zero,
-            Size = size,
-            Flat = true,
-            FocusMode = FocusModeEnum.None,
-            MouseDefaultCursorShape = CursorShape.PointingHand
-        };
-        btn.AddThemeStyleboxOverride("normal", empty);
-        btn.AddThemeStyleboxOverride("hover", empty);
-        btn.AddThemeStyleboxOverride("pressed", empty);
-        btn.AddThemeStyleboxOverride("focus", empty);
-        btn.AddThemeStyleboxOverride("disabled", empty);
-        return btn;
+            hasPointer = true;
+            pointer = motion.Position;
+            if (motion.Relative.LengthSquared() > 0) suppressHover = false;
+            if (pressed == null && dragging == null && selected == null && inspectable && !suppressHover)
+            {
+                long? next = CardAt(pointer);
+                if (next == hovered || hovered == null || next == null || Math.Abs(pointer.X - lastHoverSwitch.X) >= 6)
+                    SetHovered(next);
+            }
+        }
+        if (@event is not InputEventMouseButton { ButtonIndex: MouseButton.Left } button) return;
+        pointer = button.Position;
+        if (button.Pressed)
+        {
+            pressed = interactive ? PressedCardAt(pointer) : null;
+            AcceptEvent();
+        }
+        else
+        {
+            long? clicked = pressed;
+            pressed = null;
+            if (interactive && dragging == null && clicked is long id && PressedCardAt(pointer) == id)
+                CardClicked?.Invoke(id);
+            AcceptEvent();
+        }
     }
 
-    private static HighlightStyle DefaultSelectionStyle() => new()
+    public override Variant _GetDragData(Vector2 atPosition)
     {
-        Ink = new Color("00E6FF"),
-        LineWidth = 3.5f,
-        GlowWidth = 10f,
-        GlowOpacity = 0.45f,
-        CornerLength = 14f,
-        BreathAmount = 0.22f,
-        BreathPeriod = 1.6f,
-        CoreBoost = 0.35f,
-        FlowSpeed = 1.2f
-    };
+        if (!interactive || !draggable || pressed is not long id || !items.TryGetValue(id, out var card)) return default;
+        OnCardPointerHoverChanged?.Invoke(card, false);
+        dragging = id;
+        pressed = null;
+        hovered = null;
+        suppressHover = true;
+        DragStarted?.Invoke(id);
+        targetedDrag = RequiresTarget?.Invoke(id) == true;
+        ApplyLayout(Duration(targetedDrag ? .20 : .14));
+        if (targetedDrag) return id;
+
+        card.Hide();
+        var wrapper = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        DragPreview = CreateDragPreview?.Invoke(card) ?? card;
+        if (DragPreview == card)
+        {
+            DragPreview = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        }
+        else
+        {
+            wrapper.AddChild(DragPreview);
+            DragPreview.Scale = DragPreviewScale;
+            DragPreview.PivotOffset = Vector2.Zero;
+            DragPreview.Position = DragPreviewOffset;
+            SetDragPreview(wrapper);
+            OnDragPreviewActiveChanged?.Invoke(DragPreview, true);
+            OnDragPreviewMoved?.Invoke(DragPreview, GetGlobalTransform() * pointer);
+            OnCardPointerHoverChanged?.Invoke(DragPreview, true);
+        }
+        return id;
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what != NotificationDragEnd || dragging is not long id) return;
+        bool success = GetViewport().GuiIsDragSuccessful();
+        bool wasTargeted = targetedDrag;
+        targetedDrag = false;
+        dragging = null;
+        pressed = null;
+        DragPreview = null;
+        suppressHover = true;
+        if (!items.TryGetValue(id, out var card)) return;
+        if (success)
+        {
+            if (!departing.Contains(id)) { card.Show(); ApplyLayout(Duration(.20)); UpdateAim(); }
+            return;
+        }
+        DragCancelled?.Invoke();
+        if (wasTargeted) { ApplyLayout(Duration(.20)); return; }
+        StopMovement(id);
+        card.Show();
+        OnCardExpandedChanged?.Invoke(card, true);
+        card.Scale = DragPreviewScale;
+        card.Rotation = 0;
+        Vector2 center = GetLocalMousePosition();
+        center = center.Clamp(new Vector2(130, 170), CanvasSize - new Vector2(130, 180));
+        card.Position = center - card.Size / 2;
+        ApplyLayout(Duration(.20));
+    }
+
+    private void SetHovered(long? id)
+    {
+        if (hovered == id) return;
+        if (hovered is long old && items.TryGetValue(old, out var previous))
+            OnCardPointerHoverChanged?.Invoke(previous, false);
+        hovered = id;
+        lastHoverSwitch = pointer;
+        if (id is long next && items.TryGetValue(next, out var cur))
+            OnCardPointerHoverChanged?.Invoke(cur, true);
+        ApplyLayout(Duration(.14));
+        HoverChanged?.Invoke(id);
+    }
+
+    private void ApplyLayout(double duration, HashSet<long>? entering = null, HashSet<long>? skipIds = null)
+    {
+        BuildSlots();
+        int focusIndex = hovered is long focus ? Array.IndexOf(order, focus) : -1;
+        int enteringStep = 0;
+        for (int i = 0; i < order.Length; i++)
+        {
+            long id = order[i];
+            if (departing.Contains(id) || skipIds?.Contains(id) == true) continue;
+            var card = items[id];
+            var pose = slots[id];
+            StopMovement(id);
+            bool expanded = id == hovered;
+            OnCardExpandedChanged?.Invoke(card, expanded);
+            card.ZIndex = expanded ? 40 : id == selected ? 25 : i;
+            Vector2 center = pose.Center;
+            Vector2 targetScale = Vector2.One;
+            if (expanded)
+            {
+                center = new Vector2(Math.Clamp(center.X, HandLeft + ExpandedEdgeMargin, HandRight - ExpandedEdgeMargin),
+                    OnCardExpandedChanged != null ? ExpandedY : Math.Min(ExpandedY, pose.Center.Y - HoverLiftY));
+                if (OnCardExpandedChanged == null)
+                    targetScale = Vector2.One * HoverScale;
+            }
+            else if (IsAiming(id) && MoveAimingCardToCenter)
+            {
+                center = AimCenter;
+            }
+            else if (id == selected)
+            {
+                center.Y -= SelectedLiftY;
+                targetScale = Vector2.One * SelectedScale;
+            }
+            else if (focusIndex >= 0)
+            {
+                center.X += i < focusIndex ? -NeighborShiftX : NeighborShiftX;
+            }
+
+            if (!expanded)
+                center.X = Math.Clamp(center.X, HandLeft + EdgeMargin, HandRight - EdgeMargin);
+
+            bool isEntering = initialized && entering?.Contains(id) == true;
+            double delay = isEntering ? Duration(Math.Min(.08, enteringStep++ * .020)) : 0;
+            double time = isEntering ? Math.Max(Duration(.18), Duration(.28) - delay)
+                : duration > 0 && focusIndex >= 0 && !expanded ? Duration(.20) : duration;
+            MoveCard(id, center, expanded || id == selected ? 0 : pose.Angle, targetScale, time, delay, isEntering || expanded);
+        }
+    }
+
+    private void MoveCard(long id, Vector2 center, float angle, Vector2 scale, double duration, double delay = 0, bool overshoot = false)
+    {
+        var card = items[id];
+        if (duration <= 0)
+        {
+            card.Position = center - card.Size / 2;
+            card.Rotation = angle;
+            card.Scale = scale;
+            return;
+        }
+        var tween = card.CreateTween().SetPauseMode(Tween.TweenPauseMode.Stop).SetParallel()
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        if (overshoot) tween.SetTrans(Tween.TransitionType.Back);
+        tween.TweenProperty(card, "position", center - card.Size / 2, duration).SetDelay(delay);
+        tween.TweenProperty(card, "rotation", angle, duration).SetDelay(delay);
+        tween.TweenProperty(card, "scale", scale, duration).SetDelay(delay);
+        movements[id] = tween;
+    }
+
+    public void AnimatePlayed(long id)
+    {
+        if (!items.TryGetValue(id, out var card) || !departing.Add(id)) return;
+        StopMovement(id);
+        OnCardExpandedChanged?.Invoke(card, false);
+        card.Show();
+        OnCardPlayedJuice?.Invoke(card);
+        selected = null;
+        hovered = null;
+        pressed = null;
+        suppressHover = true;
+        ApplyLayout(Duration(.20));
+        UpdateAim();
+        if (dragging == id && !targetedDrag)
+        {
+            card.Rotation = 0;
+            card.Scale = Vector2.One;
+            card.Position = GetLocalMousePosition() - card.Size / 2;
+        }
+        card.ZIndex = 50;
+        var tween = card.CreateTween().SetPauseMode(Tween.TweenPauseMode.Stop).SetParallel()
+            .SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        card.PivotOffset = card.Size / 2;
+        tween.TweenProperty(card, "position", card.Position + new Vector2(0, -86), Duration(.25));
+        tween.TweenProperty(card, "scale", new Vector2(1.10f, 1.10f), Duration(.12));
+        tween.TweenProperty(card, "rotation", card.Rotation + Mathf.DegToRad(-6f), Duration(.22));
+        tween.TweenProperty(card, "modulate:a", 0f, Duration(.26));
+        movements[id] = tween;
+    }
+
+    public double AnimateDiscarded(
+        IReadOnlyList<UiHandDiscardSpec> specs,
+        Action<string, Color, Vector2, int>? onArrive = null)
+    {
+        var animItems = new List<(Control Card, Vector2 StartCenter, float StartAngle, Vector2 StartScale, Vector2 Dest, string Tag, Color Ink)>();
+        bool selectionCleared = false;
+        foreach (var spec in specs)
+        {
+            if (!items.TryGetValue(spec.Id, out var card) || !departing.Add(spec.Id)) continue;
+            StopMovement(spec.Id);
+            OnCardExpandedChanged?.Invoke(card, false);
+            card.Show();
+            var front = FrontOf(card);
+            if (front != card) front.Show();
+            card.PivotOffset = card.Size / 2;
+            card.ZIndex = 55 + animItems.Count;
+            if (hovered == spec.Id) { hovered = null; selectionCleared = true; }
+            if (selected == spec.Id) { selected = null; selectionCleared = true; }
+            if (pressed == spec.Id) { pressed = null; }
+            animItems.Add((card, card.Position + card.Size / 2, card.Rotation, card.Scale, spec.Destination, spec.Tag, spec.Accent));
+        }
+        if (animItems.Count == 0) return 0;
+        if (selectionCleared) { HoverChanged?.Invoke(null); UpdateAim(); }
+        ApplyLayout(Duration(.18));
+
+        int detail = DetailTier;
+        if (detail <= 0)
+        {
+            foreach (var item in animItems) item.Card.Hide();
+            return 0;
+        }
+
+        discardEpoch++;
+        int epoch = discardEpoch;
+        var timeline = ResolveTimeline();
+        timeline.CancelTarget(discardMotionHost);
+        bool full = detail >= 2;
+        float stagger = !full || animItems.Count <= 1 ? 0f : Math.Min(.055f, .22f / (animItems.Count - 1));
+        float perCard = full ? .28f : .10f;
+        float total = perCard + (animItems.Count - 1) * stagger;
+        bool[] arrived = new bool[animItems.Count];
+
+        timeline.Animate(discardMotionHost, total, Callable.From<float>(p =>
+        {
+            if (epoch != discardEpoch) return;
+            float elapsed = p * total;
+            for (int i = 0; i < animItems.Count; i++)
+            {
+                var item = animItems[i];
+                if (!IsInstanceValid(item.Card)) continue;
+                float local = Math.Clamp((elapsed - i * stagger) / perCard, 0f, 1f);
+                if (local <= 0f) continue;
+
+                if (!full)
+                {
+                    float e = UiTimeline.Ease(local);
+                    item.Card.Position = (item.StartCenter + new Vector2(48f * e, 0f)) - item.Card.Size / 2;
+                    item.Card.Modulate = new(1, 1, 1, 1f - e);
+                    continue;
+                }
+
+                float t = SmoothStep(local);
+                Vector2 mid = (item.StartCenter + item.Dest) * 0.5f;
+                Vector2 ctrl = mid + new Vector2(55f, -155f);
+                item.Card.Position = QuadraticBezier(item.StartCenter, ctrl, item.Dest, t) - item.Card.Size / 2;
+                item.Card.Scale = item.StartScale.Lerp(new(.34f, .34f), t);
+                item.Card.Rotation = Mathf.Lerp(item.StartAngle, Mathf.DegToRad(34f), t);
+                item.Card.Modulate = new(1, 1, 1, local < 0.74f ? 1f : Math.Clamp((1f - local) / 0.26f, 0f, 1f));
+                if (!arrived[i] && local >= 0.85f)
+                {
+                    arrived[i] = true;
+                    onArrive?.Invoke(item.Tag, item.Ink, item.Dest, i);
+                }
+            }
+        }), TimelineChannel, Callable.From(() =>
+        {
+            if (epoch != discardEpoch) return;
+            for (int i = 0; i < animItems.Count; i++)
+            {
+                var item = animItems[i];
+                if (!arrived[i]) { arrived[i] = true; onArrive?.Invoke(item.Tag, item.Ink, item.Dest, i); }
+                if (IsInstanceValid(item.Card)) item.Card.Hide();
+            }
+        }));
+        return total;
+    }
+
+    public void FinishTransitions()
+    {
+        drawEpoch++;
+        discardEpoch++;
+        var timeline = ResolveTimeline();
+        timeline.CancelTarget(this);
+        timeline.CancelTarget(discardMotionHost);
+        transitionRemaining = 0;
+        foreach (long id in drawBacks.Keys.ToArray()) ClearDrawBack(id);
+        foreach (var id in movements.Keys.ToArray()) StopMovement(id);
+        foreach (var (id, card) in items)
+        {
+            if (departing.Contains(id)) card.Hide();
+            else
+            {
+                card.Modulate = Colors.White;
+                var front = FrontOf(card);
+                if (front != card) front.Show();
+            }
+        }
+        ApplyLayout(0);
+    }
+
+    public void ArriveFrom(IReadOnlyDictionary<long, UiHandArrivalPose> poses, double seconds)
+    {
+        SuspendGesture();
+        BuildSlots();
+        foreach (var (id, pose) in poses)
+        {
+            if (!items.TryGetValue(id, out var card)) continue;
+            StopMovement(id);
+            OnCardExpandedChanged?.Invoke(card, false);
+            card.Position = pose.Center - card.Size / 2;
+            card.Scale = pose.Size / card.Size;
+            card.Rotation = pose.Angle;
+        }
+        transitionRemaining = double.PositiveInfinity;
+        bool full = DetailTier >= 2;
+        ResolveTimeline().Animate(this, seconds, Callable.From<float>(p =>
+        {
+            float t = UiTimeline.Ease(p);
+            foreach (var (id, from) in poses)
+            {
+                if (!items.TryGetValue(id, out var card)) continue;
+                var to = slots[id];
+                card.Position = (full ? from.Center.Lerp(to.Center, t) : to.Center) - card.Size / 2;
+                card.Scale = full ? (from.Size / card.Size).Lerp(Vector2.One, t) : Vector2.One;
+                card.Rotation = full ? Mathf.Lerp(from.Angle, to.Angle, t) : to.Angle;
+                card.Modulate = new(1, 1, 1, full ? 1 : t);
+            }
+        }), TimelineChannel, Callable.From(() => transitionRemaining = 0));
+    }
+
+    private void StopMovement(long id)
+    {
+        ClearDrawBack(id);
+        if (movements.Remove(id, out var tween) && tween.IsValid()) tween.Kill();
+    }
+
+    private void ClearDrawBack(long id)
+    {
+        if (drawBacks.Remove(id, out var back) && IsInstanceValid(back))
+        {
+            back.GetParent()?.RemoveChild(back);
+            back.QueueFree();
+        }
+        if (items.TryGetValue(id, out var card) && IsInstanceValid(card))
+        {
+            var front = FrontOf(card);
+            if (front != card) front.Show();
+        }
+    }
+
+    public static Vector2 QuadraticBezier(Vector2 p0, Vector2 p1, Vector2 p2, float t)
+    {
+        float inv = 1f - t;
+        return inv * inv * p0 + 2f * inv * t * p1 + t * t * p2;
+    }
+
+    private static float EaseOutQuad(float u) => 1f - (1f - u) * (1f - u);
+    private static float SmoothStep(float u) => u * u * (3f - 2f * u);
+
+    public override void _ExitTree()
+    {
+        foreach (var id in movements.Keys.ToArray()) StopMovement(id);
+        foreach (long id in drawBacks.Keys.ToArray()) ClearDrawBack(id);
+    }
+
+    public Vector2 ExposedPoint(long id)
+    {
+        if (selected == id)
+            return items[id].GetTransform() * new Vector2(20, 28);
+        var pose = slots[id];
+        for (float y = 28; y < CardSize.Y; y += 12)
+        {
+            Vector2 point = pose.Center + new Vector2(-CardSize.X / 2 + 20, -CardSize.Y / 2 + y).Rotated(pose.Angle);
+            if (CardAt(point) == id) return point;
+        }
+        return pose.Center;
+    }
+
+    private bool VisibleContains(Control card, Vector2 point)
+    {
+        var surf = SurfaceOf(card);
+        Transform2D tr = surf == card ? card.GetTransform() : card.GetTransform() * surf.GetTransform();
+        return new Rect2(Vector2.Zero, card.Size).HasPoint(tr.AffineInverse() * point);
+    }
+
+    public static Rect2 Bounds(Control card, Func<Control, Control>? getVisualSurface = null)
+    {
+        Control surf = getVisualSurface?.Invoke(card) ?? card;
+        Transform2D tr = surf == card ? card.GetTransform() : card.GetTransform() * surf.GetTransform();
+        var corners = new[] { Vector2.Zero, new Vector2(card.Size.X, 0), card.Size, new Vector2(0, card.Size.Y) }
+            .Select(point => tr * point).ToArray();
+        return new(new(corners.Min(p => p.X), corners.Min(p => p.Y)),
+            new(corners.Max(p => p.X) - corners.Min(p => p.X), corners.Max(p => p.Y) - corners.Min(p => p.Y)));
+    }
 }

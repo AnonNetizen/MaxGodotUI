@@ -37,7 +37,7 @@ await tween.finished
 
 - [UiCardFx](runtime/UiCardFx.cs) 提供通用 2D 全息闪烁叠加层 `AddHoloOverlay`（`holo_foil_2d`）、色差错位撕裂材质 `CreateGlitchMaterial`（`glitch_shift_2d`）、青/品红双色文字重影 `AddChromaticGhostLabel` 及印刷错版叠加控件 `UiGlitchOverlay`。
 - [UiBeam3D](runtime/UiBeam3D.cs) 提供 3D 十字空间能量光束与落地冲击波环管理（`SpawnBeam` / `UpdateBeams` / `Clear`），使用 `energy_beam_3d` shader，自动按宿主时钟推进与释放节点。
-- [UiHandFan](runtime/UiHandFan.cs) 提供通用 2D 手牌扇形/弧线停靠容器：驱动 `SetCards`、悬停上浮、弹性发牌入场、`UiHighlight` 选中外框、点击切换选中及拖拽瞄准弧形箭头（`UiArrow`），并通过 `CardHovered` / `CardSelected` / `CardDragMoved` / `CardDragDropped` / `CardDragCancelled` 交由宿主判定目标与规则。
+- [UiHandFan](runtime/UiHandFan.cs) 提供通用 2D 扇形手牌容器：驱动按 ID 增量 `Synchronize`、卡堆贝塞尔飞入＋卡背翻面抽牌、出牌飞出、`AnimateDiscarded` 弃牌弧线、`ArriveFrom` 接管、`UiHighlight` 选中高亮、悬停抬升、原生拖拽与 `UiArrow` 瞄准。
 - [UiFloatingText](runtime/UiFloatingText.cs) 提供受 `detail`（`2/1/0`）控制的弹出跳字动效，高光命中时自动附带 `UiBurst` 漫画星芒冲击。
 - `shaders/` 新增并支持经 `UiShaders.Material(...)` 加载：`holo_foil_2d`、`glitch_shift_2d`、`holo_foil_3d`、`slot_pocket_3d`（含透亮卡袋玻璃光泽 `pocket_glass` 与落位呼吸框 `target_pulse`）、`energy_beam_3d`、`lock_seal_3d`、`card_shadow_3d`、`table_mat_3d`、`table_wood_3d`、`table_floor_3d`。
 
