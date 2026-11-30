@@ -1,6 +1,6 @@
 # MaxGodotUI
 
-Godot .NET 通用 UI 与视觉表现插件。当前 `0.8.0` 在 `0.7.0` 美漫组件基础上，新增矢量斜切／爆炸星芒／切角漫画按钮（`UiComicButton`）、漫画白边分镜与尖尾呐喊气泡框（`UiComicFrame`），并将 `UiComicPanel`／`comic_panel.gdshader`、`UiProjectile`、`UiBurst`、`UiComicCallout`、`UiBannerSlash` 与 `UiSpeedlines`／`comic_speedlines.gdshader` 向后兼容扩展至斜切平行四边形、双色色散错位硬阴影与飞溅黑墨滴能力；保留 `0.3.0`—`0.7.0` 全部公共接口。运行时无需启用编辑器插件；组件不负责宿主规则或流程。
+Godot .NET 通用 UI 与视觉表现插件。当前 `0.9.0` 在 `0.8.0` 基础上，新增 2D/3D 卡牌及桌面视觉组件（`UiCardFx` / `UiGlitchOverlay`、`UiBeam3D`、`UiHandFan`、`UiFloatingText`）与 10 套 2D/3D Compatibility shader；保留 `0.3.0`—`0.8.0` 全部公共接口。运行时无需启用编辑器插件；组件不负责宿主规则或流程。
 
 ## 安装
 
@@ -32,6 +32,14 @@ await tween.finished
 ```
 
 宿主提供主题、文本与输入规则；组件不识别卡牌、战斗或平台事件。后续按实际需求增加视觉表现，不提供声音、存档或设置模块。
+
+## 0.9.0 2D/3D 卡牌、手牌扇形交互与桌面特效
+
+- [UiCardFx](runtime/UiCardFx.cs) 提供通用 2D 全息闪烁叠加层 `AddHoloOverlay`（`holo_foil_2d`）、色差错位撕裂材质 `CreateGlitchMaterial`（`glitch_shift_2d`）、青/品红双色文字重影 `AddChromaticGhostLabel` 及印刷错版叠加控件 `UiGlitchOverlay`。
+- [UiBeam3D](runtime/UiBeam3D.cs) 提供 3D 十字空间能量光束与落地冲击波环管理（`SpawnBeam` / `UpdateBeams` / `Clear`），使用 `energy_beam_3d` shader，自动按宿主时钟推进与释放节点。
+- [UiHandFan](runtime/UiHandFan.cs) 提供通用 2D 手牌扇形/弧线停靠容器：驱动 `SetCards`、悬停上浮、弹性发牌入场、`UiHighlight` 选中外框、点击切换选中及拖拽瞄准弧形箭头（`UiArrow`），并通过 `CardHovered` / `CardSelected` / `CardDragMoved` / `CardDragDropped` / `CardDragCancelled` 交由宿主判定目标与规则。
+- [UiFloatingText](runtime/UiFloatingText.cs) 提供受 `detail`（`2/1/0`）控制的弹出跳字动效，高光命中时自动附带 `UiBurst` 漫画星芒冲击。
+- `shaders/` 新增并支持经 `UiShaders.Material(...)` 加载：`holo_foil_2d`、`glitch_shift_2d`、`holo_foil_3d`、`slot_pocket_3d`（含透亮卡袋玻璃光泽 `pocket_glass` 与落位呼吸框 `target_pulse`）、`energy_beam_3d`、`lock_seal_3d`、`card_shadow_3d`、`table_mat_3d`、`table_wood_3d`、`table_floor_3d`。
 
 ## 0.8.0 斜切／星芒漫画按钮、白边气泡与双色色散扩展
 
