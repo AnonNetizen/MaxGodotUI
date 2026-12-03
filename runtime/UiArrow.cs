@@ -14,6 +14,7 @@ public partial class UiArrow : Control
     private float edgeGap;
     private double time;
     [Export] public UiArrowPath Path { get; set; } = UiArrowPath.Curved;
+    [Export] public bool ComicRibbon { get; set; }
     public int Detail { get; private set; } = 2;
     public float FlowOffset => Detail == 2 ? (float)(time * 56 % 28) : 0;
     public bool HasSegment => TrySegment(out _, out _);
@@ -115,7 +116,10 @@ public partial class UiArrow : Control
         // Leave the source vertically, then bend toward the pointer without snapping its tip.
         float bend = Math.Min(180, origin.DistanceTo(tip) * .35f);
         Vector2 control = origin + Vector2.Up * bend;
-        Vector2 direction = (tip - control).Normalized();
+        Vector2 delta = tip - control;
+        if (delta.LengthSquared() < 1e-4f) delta = tip - origin;
+        if (delta.LengthSquared() < 1e-4f) return;
+        Vector2 direction = delta.Normalized();
         Vector2 baseCenter = tip - direction * 20;
         Vector2 normal = direction.Orthogonal() * 10;
         var points = new Vector2[33];
@@ -125,6 +129,53 @@ public partial class UiArrow : Control
             points[i] = (1 - t) * (1 - t) * origin + 2 * (1 - t) * t * control + t * t * baseCenter;
         }
         Color color = Ink;
+        if (ComicRibbon)
+        {
+            // Tapered graphic comic energy ribbon: heavy obsidian ink rim -> glowing teal/red band -> crisp white-hot core.
+            // Uses multi-pass tapered segments + convex chevron triangles to stay robust at hairpin angles.
+            var inkCol = new Color("07050C", color.A * 0.94f);
+            var hotCol = new Color("FFFDF2", color.A * 0.96f);
+            int n = points.Length;
+
+            DrawCircle(origin, 11.5f, inkCol, true, -1, true);
+            for (int i = 0; i < n - 1; i++)
+            {
+                float tMid = (i + 0.5f) / (n - 1);
+                float w = Mathf.Lerp(21f, 9f, tMid) + 6.4f;
+                DrawLine(points[i], points[i + 1], inkCol, w, antialiased: true);
+                DrawCircle(points[i + 1], w * 0.5f, inkCol, true, -1, true);
+            }
+
+            DrawCircle(origin, 8.5f, color, true, -1, true);
+            for (int i = 0; i < n - 1; i++)
+            {
+                float tMid = (i + 0.5f) / (n - 1);
+                float w = Mathf.Lerp(21f, 9f, tMid);
+                DrawLine(points[i], points[i + 1], color, w, antialiased: true);
+                DrawCircle(points[i + 1], w * 0.5f, color, true, -1, true);
+            }
+
+            for (int i = 0; i < n - 1; i++)
+            {
+                float tMid = (i + 0.5f) / (n - 1);
+                float w = Mathf.Lerp(7.5f, 3.0f, tMid);
+                DrawLine(points[i], points[i + 1], hotCol, w, antialiased: true);
+            }
+
+            // Bold chevron-blade graphic arrowhead split into two convex triangles.
+            Vector2 headBase = tip - direction * 26f;
+            Vector2 headWing = direction.Orthogonal() * 14f;
+            Vector2 notch = tip - direction * 17f;
+            Vector2[] headPoly = [tip, headBase + headWing, notch, headBase - headWing];
+            UiVector.DrawPolygonAA(this, [tip, headBase + headWing, notch], color);
+            UiVector.DrawPolygonAA(this, [tip, notch, headBase - headWing], color);
+            UiVector.DrawPolylineAA(this, headPoly, inkCol, 3.2f, closed: true);
+            Vector2 coreTip = tip - direction * 4f;
+            Vector2 coreNotch = tip - direction * 15f;
+            UiVector.DrawPolygonAA(this, [coreTip, headBase + headWing * 0.45f, coreNotch], hotCol);
+            UiVector.DrawPolygonAA(this, [coreTip, coreNotch, headBase - headWing * 0.45f], hotCol);
+            return;
+        }
         DrawPolyline(points, new Color(0, 0, 0, .65f), 8, true);
         DrawPolyline(points, color, 4, true);
         DrawColoredPolygon([tip, baseCenter + normal, baseCenter - normal], color);

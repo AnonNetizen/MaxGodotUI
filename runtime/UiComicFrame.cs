@@ -25,6 +25,10 @@ public partial class UiComicFrame : Control
     [Export] public float TailOffsetRatio { get; set; } = 0.36f;
     [Export] public float TailWidth { get; set; } = 16f;
     [Export] public Vector2 TailTipOffset { get; set; } = new(-10f, 22f);
+    [Export] public float ChamferSize { get; set; }
+    [Export] public Color InnerTrimColor { get; set; } = Colors.Transparent;
+    [Export] public float InnerTrimWidth { get; set; }
+    [Export] public bool CornerNotches { get; set; }
 
     public int Detail { get; private set; } = 2;
     private Texture2D? halftoneTexture;
@@ -145,7 +149,32 @@ public partial class UiComicFrame : Control
         else
         {
             UiVector.DrawPolygonAA(this, outer, FillColor);
+            if (ChamferSize > 0.5f && w > 28f && h > 24f)
+            {
+                float cTop = Math.Clamp(ChamferSize, 3f, MathF.Min(w, h) * 0.25f);
+                float topBand = Math.Clamp(h * 0.14f, cTop + 3f, h * 0.45f);
+                if (topBand > cTop + 1f && w - cTop > cTop + 2f)
+                {
+                    UiVector.DrawPolygonAA(this, [new(cTop, 2f), new(w - cTop, 2f), new(w - 2f, cTop), new(w - 2f, topBand), new(2f, topBand), new(2f, cTop)],
+                        FillColor.Lightened(0.18f));
+                }
+            }
             DrawHalftoneInside(outer, w, h);
+            if (InnerTrimWidth > 0.2f && InnerTrimColor.A > 0.01f)
+            {
+                float inset = BorderWidth * 0.6f + 2.2f;
+                Vector2[] trimPoly = BuildChamferedInset(w, h, inset);
+                UiVector.DrawPolylineAA(this, trimPoly, InnerTrimColor, InnerTrimWidth, closed: true);
+            }
+            if (CornerNotches && InnerTrimColor.A > 0.01f && w > 28f && h > 28f)
+            {
+                float n = Math.Clamp(ChamferSize > 1f ? ChamferSize * 1.15f : 14f, 6f, MathF.Min(22f, MathF.Min(w, h) * 0.35f));
+                Color notchCol = InnerTrimColor.Lightened(0.18f);
+                UiVector.DrawPolygonAA(this, [new(4f, 4f), new(4f + n, 4f), new(4f, 4f + n)], notchCol);
+                UiVector.DrawPolygonAA(this, [new(w - 4f, 4f), new(w - 4f - n, 4f), new(w - 4f, 4f + n)], notchCol);
+                UiVector.DrawPolygonAA(this, [new(4f, h - 4f), new(4f + n, h - 4f), new(4f, h - 4f - n)], notchCol);
+                UiVector.DrawPolygonAA(this, [new(w - 4f, h - 4f), new(w - 4f - n, h - 4f), new(w - 4f, h - 4f - n)], notchCol);
+            }
             UiVector.DrawPolylineAA(this, outer, InkColor, BorderWidth, closed: true);
         }
     }
@@ -168,6 +197,16 @@ public partial class UiComicFrame : Control
 
     private Vector2[] BuildOuterPolygon(float w, float h)
     {
+        if (ChamferSize > 0.5f && !HasTail && MathF.Abs(SkewPixels) < 0.5f && MathF.Abs(TopTiltPixels) < 0.5f)
+        {
+            float c = Math.Clamp(ChamferSize, 2f, Math.Min(w, h) * 0.28f);
+            return [
+                new(c, 0f), new(w - c, 0f),
+                new(w, c), new(w, h - c),
+                new(w - c, h), new(c, h),
+                new(0f, h - c), new(0f, c)
+            ];
+        }
         float s = Math.Clamp(SkewPixels, -w * 0.25f, w * 0.25f);
         float sTop = Math.Max(0f, s), sBot = Math.Max(0f, -s);
         float topDropL = TopTiltPixels < 0f ? -TopTiltPixels : 0f;
@@ -187,6 +226,30 @@ public partial class UiComicFrame : Control
         Vector2 tL = baseMid - edgeDir * (TailWidth * 0.5f);
         Vector2 tip = baseMid + TailTipOffset;
         return [tl, tr, br, tR, tip, tL, bl];
+    }
+
+    private Vector2[] BuildChamferedInset(float w, float h, float inset)
+    {
+        float c = ChamferSize > 0.5f ? Math.Clamp(ChamferSize - inset * 0.4f, 2f, Math.Min(w, h) * 0.25f) : 0f;
+        if (c > 0.5f)
+        {
+            return [
+                new(inset + c, inset), new(w - inset - c, inset),
+                new(w - inset, inset + c), new(w - inset, h - inset - c),
+                new(w - inset - c, h - inset), new(inset + c, h - inset),
+                new(inset, h - inset - c), new(inset, inset + c)
+            ];
+        }
+        float s = Math.Clamp(SkewPixels, -w * 0.25f, w * 0.25f);
+        float sTop = Math.Max(0f, s), sBot = Math.Max(0f, -s);
+        float topDropL = TopTiltPixels < 0f ? -TopTiltPixels : 0f;
+        float topDropR = TopTiltPixels > 0f ? TopTiltPixels : 0f;
+        return [
+            new(sTop + inset, topDropL + inset),
+            new(w - sBot - inset, topDropR + inset),
+            new(w - sTop - inset, h - inset),
+            new(sBot + inset, h - inset)
+        ];
     }
 
     private Vector2[] BuildInnerPolygon(float w, float h)

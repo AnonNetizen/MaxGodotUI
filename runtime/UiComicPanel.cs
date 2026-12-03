@@ -21,6 +21,9 @@ public partial class UiComicPanel : ColorRect
     [Export] public Color ShadowColorB { get; set; } = Colors.Transparent;
     [Export] public Color HalftoneColor { get; set; } = Colors.Transparent;
     [Export] public int HalftoneMode { get; set; }
+    [Export] public int CelStyle { get; set; }
+    [Export] public float InnerTrimWidth { get; set; }
+    [Export] public Color InnerTrimColor { get; set; } = Colors.Transparent;
 
     public int Detail { get; private set; } = 2;
     public float SheenProgress { get; private set; } = -1.0f;
@@ -68,6 +71,21 @@ public partial class UiComicPanel : ColorRect
         Configure(fill, accent, ink, borderWidth, cutSize, halftoneStrength, halftoneScale);
     }
 
+    public void ConfigurePlaque(Color fill, Color accent, Color ink, Color innerTrim,
+        float borderWidth = 3.8f, float cutSize = 9.0f, Vector2 shadowOffset = default, float innerTrimWidth = 1.8f)
+    {
+        CelStyle = 1;
+        SkewX = 0f;
+        ShadowOffset = shadowOffset == Vector2.Zero ? new(4f, 5f) : shadowOffset;
+        ShadowColorA = new Color(ink, 0.92f);
+        ShadowColorB = Colors.Transparent;
+        HalftoneColor = Colors.Transparent;
+        HalftoneMode = 0;
+        InnerTrimColor = innerTrim;
+        InnerTrimWidth = Math.Max(0f, innerTrimWidth);
+        Configure(fill, accent, ink, borderWidth, cutSize, 0f, 9f);
+    }
+
     public void SetDetail(int level)
     {
         Detail = Math.Clamp(level, 0, 2);
@@ -108,6 +126,9 @@ public partial class UiComicPanel : ColorRect
         material.SetShaderParameter("shadow_color_b", ShadowColorB);
         material.SetShaderParameter("halftone_color", HalftoneColor);
         material.SetShaderParameter("halftone_mode", HalftoneMode);
+        material.SetShaderParameter("cel_style", CelStyle);
+        material.SetShaderParameter("inner_trim_width", InnerTrimWidth);
+        material.SetShaderParameter("inner_trim_color", InnerTrimColor);
     }
 
     private void ReleaseMaterial()

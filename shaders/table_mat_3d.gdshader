@@ -28,17 +28,21 @@ void fragment() {
 	float fabric = weave_a * 0.022 + weave_b * 0.012 + grain * 0.020;
 
 	float radial = length(vec2(p.x / (half_mat.x * 1.15), p.y / (half_mat.y * 1.15)));
-	float center_spot = 1.0 - smoothstep(0.18, 1.08, radial);
-	vec3 col_center = vec3(0.072, 0.165, 0.192);
-	vec3 col_edge = vec3(0.036, 0.084, 0.106);
-	vec3 mat_col = mix(col_edge, col_center, center_spot);
+	float center_spot = 1.0 - smoothstep(0.18, 0.96, radial);
+	// Hard-edged cel chiaroscuro ritual pool + deep abyssal shadow perimeter
+	float cel_pool = smoothstep(0.38, 0.44, center_spot);
+	vec3 col_center = vec3(0.064, 0.168, 0.198);
+	vec3 col_mid = vec3(0.036, 0.095, 0.132);
+	vec3 col_edge = vec3(0.018, 0.028, 0.058);
+	vec3 mat_col = mix(col_edge, col_mid, smoothstep(0.14, 0.22, center_spot));
+	mat_col = mix(mat_col, col_center, cel_pool);
 
 	vec2 play_d = abs(p) - half_play;
 	float play_sdf = max(play_d.x, play_d.y);
 	float in_play = 1.0 - smoothstep(-0.02, 0.02, play_sdf);
-	float bevel_shadow = smoothstep(0.18, 0.0, abs(play_sdf)) * in_play * 0.12;
-	mat_col = mix(mat_col, mat_col * 0.88 - vec3(bevel_shadow * 0.06), in_play);
-	mat_col *= (1.0 + fabric);
+	float bevel_shadow = smoothstep(0.18, 0.0, abs(play_sdf)) * in_play * 0.18;
+	mat_col = mix(mat_col, mat_col * 0.82 - vec3(bevel_shadow * 0.08), in_play);
+	mat_col *= (1.0 + fabric * 0.65);
 
 	vec2 edge_d = half_mat - abs(p);
 	float stitch_band = smoothstep(0.026, 0.008, abs(min(edge_d.x, edge_d.y) - 0.20));
@@ -68,16 +72,22 @@ void fragment() {
 	float row_ticks = row_tick_zone * smoothstep(0.018, 0.004, row_dist) * step(abs(p.y), row_limit);
 
 	float r_center = length(p);
-	float compass_ring = smoothstep(0.022, 0.006, abs(r_center - 0.65)) * 0.09;
-	float compass_cross = (smoothstep(0.012, 0.003, abs(p.x)) * step(abs(p.y), 0.85)
-		+ smoothstep(0.012, 0.003, abs(p.y)) * step(abs(p.x), 0.85)) * 0.06;
+	float compass_ring = smoothstep(0.024, 0.006, abs(r_center - 0.65)) * 0.14;
+	float compass_ring_outer = smoothstep(0.020, 0.006, abs(r_center - 2.35)) * 0.10;
+	float diag_circuit = smoothstep(0.020, 0.005, abs(abs(p.x) - abs(p.y))) * step(0.68, r_center) * step(r_center, 3.85) * 0.09;
+	float compass_cross = (smoothstep(0.014, 0.003, abs(p.x)) * step(abs(p.y), 0.95)
+		+ smoothstep(0.014, 0.003, abs(p.y)) * step(abs(p.x), 0.95)) * 0.10;
 
-	float foil_mask = clamp(outer_line * 0.65 + inner_line * 0.34 + corner_mark * 0.90 + (col_ticks + row_ticks) * 0.55 + compass_ring + compass_cross, 0.0, 1.0);
-	mat_col = mix(mat_col, gold_foil, foil_mask * 0.78);
+	float ink_frame = smoothstep(0.045, 0.014, abs(play_sdf + 0.045));
+	mat_col = mix(mat_col, vec3(0.024, 0.018, 0.042), ink_frame * 0.88);
+
+	float foil_mask = clamp(outer_line * 0.72 + inner_line * 0.42 + corner_mark * 0.95 + (col_ticks + row_ticks) * 0.65 + compass_ring + compass_ring_outer + diag_circuit + compass_cross, 0.0, 1.0);
+	mat_col = mix(mat_col, gold_foil, foil_mask * 0.84);
 
 	float pulse = 0.82 + 0.18 * sin(time_sec * 2.2) * effects_active;
-	float mood_band = smoothstep(0.11, 0.0, abs(play_sdf)) * 0.24 + smoothstep(0.38, 0.0, abs(play_sdf)) * 0.06;
-	vec3 mood_emit = mood_color.rgb * (mood_band * mood_energy * pulse);
+	float mood_band = smoothstep(0.11, 0.0, abs(play_sdf)) * 0.28 + smoothstep(0.38, 0.0, abs(play_sdf)) * 0.07;
+	float circuit_emit = (compass_ring_outer + diag_circuit) * 0.85 * mood_energy * pulse;
+	vec3 mood_emit = mood_color.rgb * (mood_band * mood_energy * pulse + circuit_emit);
 
 	ALBEDO = mat_col;
 	ROUGHNESS = clamp(0.89 - weave_a * 0.04 - foil_mask * 0.42, 0.42, 0.96);

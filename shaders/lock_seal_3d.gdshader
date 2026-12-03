@@ -17,9 +17,16 @@ void fragment() {
 	float diag_b = smoothstep(0.06, 0.0, abs(fract((p.x - p.y) * 6.5) - 0.5));
 	float grid = max(diag_a, diag_b) * step(box_d, 0.45) * 0.14;
 
+	// Heavy diagonal crossed inked rune chains across the locked pocket
+	float chain_a = abs(p.x - p.y);
+	float chain_b = abs(p.x + p.y);
+	float chain_ink = (smoothstep(0.055, 0.042, chain_a) + smoothstep(0.055, 0.042, chain_b)) * step(box_d, 0.455);
+	float link_seg = step(0.28, abs(fract((p.x + p.y) * 7.5) - 0.5)) * step(0.28, abs(fract((p.x - p.y) * 7.5) - 0.5));
+	float chain_lit = (smoothstep(0.030, 0.018, chain_a) + smoothstep(0.030, 0.018, chain_b)) * step(box_d, 0.45) * link_seg;
+
 	float diamond = abs(p.x) + abs(p.y);
-	float seal_bg = (1.0 - smoothstep(0.185, 0.20, diamond)) * 0.86;
-	float seal_rim = smoothstep(0.016, 0.003, abs(diamond - 0.195));
+	float seal_bg = (1.0 - smoothstep(0.185, 0.20, diamond)) * 0.92;
+	float seal_rim = smoothstep(0.018, 0.004, abs(diamond - 0.195));
 
 	vec2 lp = vec2(p.x, p.y - 0.020);
 	float lock_body = 1.0 - smoothstep(0.008, 0.016, max(abs(lp.x) - 0.062, abs(lp.y - 0.022) - 0.046));
@@ -31,12 +38,14 @@ void fragment() {
 	float pulse = time_sec > 0.001 ? (0.86 + 0.14 * sin(time_sec * 4.2)) : 1.0;
 
 	vec3 col = lock_color.rgb * (frame_glow + grid);
-	col = mix(col, vec3(0.08, 0.02, 0.04), seal_bg);
-	col += lock_color.rgb * seal_rim * 1.15 * pulse;
-	col = mix(col, lock_color.rgb * 1.15, clamp(lock_body + shackle, 0.0, 1.0));
+	col = mix(col, vec3(0.03, 0.015, 0.03), clamp(chain_ink, 0.0, 1.0));
+	col = mix(col, lock_color.rgb * (1.15 * pulse), clamp(chain_lit, 0.0, 1.0));
+	col = mix(col, vec3(0.06, 0.015, 0.03), seal_bg);
+	col += lock_color.rgb * seal_rim * 1.25 * pulse;
+	col = mix(col, lock_color.rgb * 1.20, clamp(lock_body + shackle, 0.0, 1.0));
 	col = mix(col, gold_color.rgb, keyhole);
 
-	float alpha = clamp(frame_glow * 0.95 + grid + seal_bg + seal_rim + lock_body + shackle, 0.0, 1.0);
+	float alpha = clamp(frame_glow * 0.95 + grid + chain_ink * 0.90 + seal_bg + seal_rim + lock_body + shackle, 0.0, 1.0);
 	ALBEDO = col;
 	ALPHA = alpha;
 }

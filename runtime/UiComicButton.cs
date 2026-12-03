@@ -30,6 +30,9 @@ public partial class UiComicButton : Button
     [Export] public Color ShadowColorB { get; set; } = new(0.02f, 0.024f, 0.047f, 0.92f);
     [Export] public Vector2 ShadowOffsetA { get; set; } = new(4f, 5f);
     [Export] public Vector2 ShadowOffsetB { get; set; } = new(8f, 9f);
+    [Export] public bool HardCelShading { get; set; }
+    [Export] public Color InnerTrimColor { get; set; } = Colors.Transparent;
+    [Export] public Color SlashSheenColor { get; set; } = new(1.0f, 0.99f, 0.92f, 0.90f);
 
     public int Detail { get; private set; } = 2;
     public bool VisualActive => IsInsideTree() && visual != null && GodotObject.IsInstanceValid(visual);
@@ -324,9 +327,14 @@ public partial class UiComicButton : Button
                 return;
             }
 
-            Vector2[] poly = OwnerButton.ShapeMode == "cut"
-                ? BuildCutPoly(w, h, OwnerButton.CutSize)
-                : BuildSkewPoly(w, h, OwnerButton.SkewPixels);
+            Vector2[] poly = OwnerButton.ShapeMode switch
+            {
+                "cut" => BuildCutPoly(w, h, OwnerButton.CutSize),
+                "blade" => BuildBladePoly(w, h, OwnerButton.CutSize, 0),
+                "blade_left" => BuildBladePoly(w, h, OwnerButton.CutSize, -1),
+                "blade_right" => BuildBladePoly(w, h, OwnerButton.CutSize, 1),
+                _ => BuildSkewPoly(w, h, OwnerButton.SkewPixels)
+            };
 
             float shadowScale = disabled ? 0.5f : (1f + hover * 0.35f) * (1f - press * 0.78f);
             if (OwnerButton.ShadowColorB.A > 0.01f && shadowScale > 0.05f)
@@ -347,11 +355,31 @@ public partial class UiComicButton : Button
             // Top specular highlight band clipped comfortably inside border.
             if (!disabled)
             {
-                Vector2 topL = poly[0].Lerp(poly[3], 0.14f);
-                Vector2 topR = poly[1].Lerp(poly[2], 0.14f);
-                Vector2 topInset = poly[0].Lerp(poly[1], 0.04f);
-                Vector2 topInsetR = poly[1].Lerp(poly[0], 0.04f);
-                UiVector.DrawPolygonAA(this, [topInset, topInsetR, topR, topL], new Color(1f, 1f, 1f, 0.24f + hover * 0.14f));
+                if (OwnerButton.HardCelShading)
+                {
+                    Vector2 cCenter = new(w * 0.5f, h * 0.5f);
+                    // Crisp 2-tone cel top lit facet + hard lower shadow step
+                    Vector2[] topFacet = BuildHorizontalSlice(poly, 0.0f, 0.22f);
+                    if (topFacet.Length >= 3)
+                        UiVector.DrawPolygonAA(this, topFacet, fill.Lightened(0.24f));
+                    Vector2[] botFacet = BuildHorizontalSlice(poly, 0.80f, 1.0f);
+                    if (botFacet.Length >= 3)
+                        UiVector.DrawPolygonAA(this, botFacet, fill.Darkened(0.28f));
+
+                    if (OwnerButton.InnerTrimColor.A > 0.01f)
+                    {
+                        var trimPoly = InsetPoly(poly, cCenter, OwnerButton.BorderWidth * 0.65f + 1.8f);
+                        UiVector.DrawPolylineAA(this, trimPoly, OwnerButton.InnerTrimColor, 1.8f, closed: true);
+                    }
+                }
+                else
+                {
+                    Vector2 topL = poly[0].Lerp(poly[3], 0.14f);
+                    Vector2 topR = poly[1].Lerp(poly[2], 0.14f);
+                    Vector2 topInset = poly[0].Lerp(poly[1], 0.04f);
+                    Vector2 topInsetR = poly[1].Lerp(poly[0], 0.04f);
+                    UiVector.DrawPolygonAA(this, [topInset, topInsetR, topR, topL], new Color(1f, 1f, 1f, 0.24f + hover * 0.14f));
+                }
             }
 
             // Ben-Day halftone corner dots inside polygon (single GPU textured polygon pass).
@@ -372,20 +400,23 @@ public partial class UiComicButton : Button
                 UiHalftone.DrawPolygon(this, halftoneTexture, poly, htColors, Math.Max(7.5f, OwnerButton.HalftoneScale));
             }
 
-            // Hover or idle comic sheen stripe.
+            // Hover or idle comic sheen stripe (tapered cel-slash when HardCelShading is active).
             float sheen = OwnerButton.ActiveSheenProgress;
             if (OwnerButton.Detail == 2 && sheen >= -0.05f && sheen <= 1.15f && !disabled)
             {
                 float sx = Mathf.Lerp(-24f, w + 24f, sheen);
-                float bw = Math.Max(16f, w * 0.11f);
+                float bw = Math.Max(16f, w * (OwnerButton.HardCelShading ? 0.065f : 0.11f));
                 Vector2[] streak = [
                     new(Math.Clamp(sx, 2f, w - 2f), 2f),
                     new(Math.Clamp(sx + bw, 2f, w - 2f), 2f),
-                    new(Math.Clamp(sx + bw - 18f, 2f, w - 2f), h - 2f),
-                    new(Math.Clamp(sx - 18f, 2f, w - 2f), h - 2f)
+                    new(Math.Clamp(sx + bw - 24f, 2f, w - 2f), h - 2f),
+                    new(Math.Clamp(sx - 24f, 2f, w - 2f), h - 2f)
                 ];
                 if (streak[1].X > streak[0].X + 2f)
-                    UiVector.DrawPolygonAA(this, streak, new Color(1f, 1f, 1f, 0.34f));
+                {
+                    Color sheenCol = OwnerButton.HardCelShading ? OwnerButton.SlashSheenColor : new Color(1f, 1f, 1f, 0.34f);
+                    UiVector.DrawPolygonAA(this, streak, sheenCol);
+                }
             }
 
             // Thick black ink border.
@@ -461,6 +492,67 @@ public partial class UiComicButton : Button
             const float o = 2f;
             return [new(o + c, o), new(w - o - c, o), new(w - o, o + c), new(w - o, h - o - c),
                 new(w - o - c, h - o), new(o + c, h - o), new(o, h - o - c), new(o, o + c)];
+        }
+
+        private static Vector2[] BuildBladePoly(float w, float h, float cut, int side)
+        {
+            const float o = 2f;
+            float topBevel = Math.Clamp(cut * 0.55f, 3f, h * 0.22f);
+            float taper = Math.Clamp(Math.Min(h * 0.42f, w * 0.10f), 10f, 34f);
+            float leftSlope = side > 0 ? 4f : taper;
+            float rightSlope = side < 0 ? 4f : taper;
+            return [
+                new(o + topBevel, o),
+                new(w - o - topBevel, o),
+                new(w - o, o + topBevel),
+                new(w - o - rightSlope, h - o - topBevel * 0.5f),
+                new(w - o - rightSlope - topBevel * 0.6f, h - o),
+                new(o + leftSlope + topBevel * 0.6f, h - o),
+                new(o + leftSlope, h - o - topBevel * 0.5f),
+                new(o, o + topBevel)
+            ];
+        }
+
+        private static Vector2[] BuildHorizontalSlice(Vector2[] poly, float yStartRatio, float yEndRatio)
+        {
+            float minY = float.MaxValue, maxY = float.MinValue;
+            foreach (var pt in poly) { if (pt.Y < minY) minY = pt.Y; if (pt.Y > maxY) maxY = pt.Y; }
+            float y0 = Mathf.Lerp(minY, maxY, yStartRatio);
+            float y1 = Mathf.Lerp(minY, maxY, yEndRatio);
+            var clipped = ClipY(poly, y0, keepBelow: true);
+            clipped = ClipY(clipped, y1, keepBelow: false);
+            return clipped;
+        }
+
+        private static Vector2[] ClipY(Vector2[] poly, float yCut, bool keepBelow)
+        {
+            if (poly.Length < 3) return [];
+            var result = new System.Collections.Generic.List<Vector2>(poly.Length + 2);
+            for (int i = 0; i < poly.Length; i++)
+            {
+                Vector2 a = poly[i], b = poly[(i + 1) % poly.Length];
+                bool aIn = keepBelow ? a.Y >= yCut : a.Y <= yCut;
+                bool bIn = keepBelow ? b.Y >= yCut : b.Y <= yCut;
+                if (aIn) result.Add(a);
+                if (aIn != bIn && Math.Abs(b.Y - a.Y) > 0.001f)
+                {
+                    float t = (yCut - a.Y) / (b.Y - a.Y);
+                    result.Add(a.Lerp(b, t));
+                }
+            }
+            return [.. result];
+        }
+
+        private static Vector2[] InsetPoly(Vector2[] poly, Vector2 center, float insetPx)
+        {
+            var res = new Vector2[poly.Length];
+            for (int i = 0; i < poly.Length; i++)
+            {
+                Vector2 d = poly[i] - center;
+                float len = d.Length();
+                res[i] = len > insetPx + 2f ? poly[i] - (d / len) * insetPx : poly[i];
+            }
+            return res;
         }
     }
 }

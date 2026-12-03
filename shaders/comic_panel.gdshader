@@ -20,6 +20,11 @@ uniform vec4 shadow_color_b : source_color = vec4(0.0, 0.0, 0.0, 0.0);
 uniform vec4 halftone_color : source_color = vec4(0.0, 0.0, 0.0, 0.0);
 uniform int halftone_mode = 0;
 
+// 0.10.0 Bold Comic Illustration extensions (0 / transparent = exact 0.8.0 behavior).
+uniform int cel_style = 0;
+uniform float inner_trim_width = 0.0;
+uniform vec4 inner_trim_color : source_color = vec4(0.0, 0.0, 0.0, 0.0);
+
 float sd_panel(vec2 p, vec2 center, vec2 half_sz, float skew, float cut) {
     vec2 q = p - center;
     q.x += q.y * skew;
@@ -66,12 +71,26 @@ void fragment() {
 
     if (main_mask > 0.001) {
         vec2 local_uv = clamp((p - (center - half_size)) / inner_size, vec2(0.0), vec2(1.0));
-        vec3 base_rgb = mix(fill_color.rgb * 1.08, fill_color.rgb * 0.86, local_uv.y);
+        vec3 base_rgb;
+        if (cel_style == 1) {
+            float top_step = step(local_uv.y, 0.13);
+            float bot_step = step(0.87, local_uv.y);
+            base_rgb = fill_color.rgb;
+            base_rgb = mix(base_rgb, fill_color.rgb * 1.24 + vec3(0.025), top_step);
+            base_rgb = mix(base_rgb, fill_color.rgb * 0.72, bot_step);
+            if (detail >= 1) {
+                float corner_hatch = smoothstep(1.38, 1.85, local_uv.x + local_uv.y);
+                float hatch_line = step(0.80, fract((p.x + p.y) * 0.12));
+                base_rgb = mix(base_rgb, ink_color.rgb, corner_hatch * hatch_line * 0.42);
+            }
+        } else {
+            base_rgb = mix(fill_color.rgb * 1.08, fill_color.rgb * 0.86, local_uv.y);
 
-        // Top luminous comic bevel highlight inside ink frame.
-        float inner_d = d_main + border_width;
-        float bevel = (1.0 - smoothstep(0.0, 2.5, abs(inner_d + 1.2))) * smoothstep(0.32, 0.0, local_uv.y);
-        base_rgb = mix(base_rgb, mix(accent_color.rgb, vec3(1.0), 0.35), bevel * 0.70);
+            // Top luminous comic bevel highlight inside ink frame.
+            float inner_d = d_main + border_width;
+            float bevel = (1.0 - smoothstep(0.0, 2.5, abs(inner_d + 1.2))) * smoothstep(0.32, 0.0, local_uv.y);
+            base_rgb = mix(base_rgb, mix(accent_color.rgb, vec3(1.0), 0.35), bevel * 0.70);
+        }
 
         if (detail >= 1 && halftone_strength > 0.001) {
             float cell_size = max(halftone_scale, 4.0);
@@ -101,6 +120,13 @@ void fragment() {
             float sweep = local_uv.x * 0.78 + local_uv.y * 0.22;
             float band = exp(-pow((sweep - sheen_progress) * 9.5, 2.0));
             base_rgb += mix(accent_color.rgb, vec3(1.0), 0.62) * band * 0.28;
+        }
+
+        if (inner_trim_width > 0.05 && inner_trim_color.a > 0.005) {
+            float trim_outer = -border_width - 1.2;
+            float trim_inner = trim_outer - inner_trim_width;
+            float trim_mask = smoothstep(trim_inner - aa, trim_inner + aa, d_main) * (1.0 - smoothstep(trim_outer - aa, trim_outer + aa, d_main));
+            base_rgb = mix(base_rgb, inner_trim_color.rgb, trim_mask * inner_trim_color.a);
         }
 
         float border_mask = smoothstep(-border_width - aa, -border_width + aa, d_main);
