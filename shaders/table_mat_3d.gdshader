@@ -29,11 +29,11 @@ void fragment() {
 
 	float radial = length(vec2(p.x / (half_mat.x * 1.15), p.y / (half_mat.y * 1.15)));
 	float center_spot = 1.0 - smoothstep(0.18, 0.96, radial);
-	// Hard-edged cel chiaroscuro ritual pool + deep abyssal shadow perimeter
+	// Bright emerald-teal felt playmat with subtle chiaroscuro spotlight (keeps red/green/blue cards crisp)
 	float cel_pool = smoothstep(0.38, 0.44, center_spot);
-	vec3 col_center = vec3(0.064, 0.168, 0.198);
-	vec3 col_mid = vec3(0.036, 0.095, 0.132);
-	vec3 col_edge = vec3(0.018, 0.028, 0.058);
+	vec3 col_center = vec3(0.115, 0.445, 0.340);
+	vec3 col_mid = vec3(0.075, 0.310, 0.255);
+	vec3 col_edge = vec3(0.044, 0.195, 0.185);
 	vec3 mat_col = mix(col_edge, col_mid, smoothstep(0.14, 0.22, center_spot));
 	mat_col = mix(mat_col, col_center, cel_pool);
 
@@ -41,17 +41,17 @@ void fragment() {
 	float play_sdf = max(play_d.x, play_d.y);
 	float in_play = 1.0 - smoothstep(-0.02, 0.02, play_sdf);
 	float bevel_shadow = smoothstep(0.18, 0.0, abs(play_sdf)) * in_play * 0.18;
-	mat_col = mix(mat_col, mat_col * 0.82 - vec3(bevel_shadow * 0.08), in_play);
+	mat_col = mix(mat_col, mat_col * 0.85 - vec3(bevel_shadow * 0.06), in_play);
 	mat_col *= (1.0 + fabric * 0.65);
 
 	vec2 edge_d = half_mat - abs(p);
 	float stitch_band = smoothstep(0.026, 0.008, abs(min(edge_d.x, edge_d.y) - 0.20));
 	float perim_coord = edge_d.x < edge_d.y ? p.y : p.x;
 	float dash = smoothstep(0.32, 0.44, abs(fract(perim_coord * 3.8) - 0.5));
-	vec3 stitch_col = vec3(0.28, 0.34, 0.34);
-	mat_col = mix(mat_col, stitch_col, stitch_band * dash * 0.72);
+	vec3 stitch_col = vec3(0.45, 0.72, 0.66);
+	mat_col = mix(mat_col, stitch_col, stitch_band * dash * 0.78);
 
-	vec3 gold_foil = vec3(0.79, 0.66, 0.36);
+	vec3 gold_foil = vec3(0.82, 0.96, 0.94);
 	float outer_line = smoothstep(0.024, 0.006, abs(play_sdf));
 	float inner_line = smoothstep(0.016, 0.004, abs(play_sdf + 0.095));
 

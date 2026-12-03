@@ -6,11 +6,11 @@ uniform float fill_ratio : hint_range(0.0, 1.0) = 0.5;
 uniform float time_sec = 0.0;
 uniform int detail = 2;
 uniform float overdrive : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 bg_color : source_color = vec4(0.051, 0.039, 0.102, 1.0);
-uniform vec4 fill_a : source_color = vec4(0.059, 0.639, 0.604, 1.0);
-uniform vec4 fill_b : source_color = vec4(0.094, 0.875, 0.608, 1.0);
-uniform vec4 hot_color : source_color = vec4(1.0, 0.992, 0.949, 1.0);
-uniform vec4 trim_color : source_color = vec4(0.831, 0.643, 0.298, 1.0);
+uniform vec4 bg_color : source_color = vec4(0.075, 0.130, 0.215, 1.0);
+uniform vec4 fill_a : source_color = vec4(0.065, 0.720, 0.900, 1.0);
+uniform vec4 fill_b : source_color = vec4(0.125, 0.870, 0.520, 1.0);
+uniform vec4 hot_color : source_color = vec4(1.0, 1.0, 0.96, 1.0);
+uniform vec4 trim_color : source_color = vec4(0.494, 0.769, 1.0, 1.0);
 uniform vec4 ink_color : source_color = vec4(0.027, 0.020, 0.047, 1.0);
 
 float sd_chamfer(vec2 p, vec2 b, float cut) {

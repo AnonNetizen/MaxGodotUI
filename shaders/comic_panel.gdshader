@@ -73,16 +73,13 @@ void fragment() {
         vec2 local_uv = clamp((p - (center - half_size)) / inner_size, vec2(0.0), vec2(1.0));
         vec3 base_rgb;
         if (cel_style == 1) {
-            float top_step = step(local_uv.y, 0.13);
-            float bot_step = step(0.87, local_uv.y);
+            float top_px = p.y - (center.y - half_size.y);
+            float bot_px = (center.y + half_size.y) - p.y;
+            float top_step = 1.0 - smoothstep(4.5, 6.5, top_px);
+            float bot_step = 1.0 - smoothstep(5.5, 7.5, bot_px);
             base_rgb = fill_color.rgb;
-            base_rgb = mix(base_rgb, fill_color.rgb * 1.24 + vec3(0.025), top_step);
-            base_rgb = mix(base_rgb, fill_color.rgb * 0.72, bot_step);
-            if (detail >= 1) {
-                float corner_hatch = smoothstep(1.38, 1.85, local_uv.x + local_uv.y);
-                float hatch_line = step(0.80, fract((p.x + p.y) * 0.12));
-                base_rgb = mix(base_rgb, ink_color.rgb, corner_hatch * hatch_line * 0.42);
-            }
+            base_rgb = mix(base_rgb, fill_color.rgb * 1.24 + vec3(0.03), top_step);
+            base_rgb = mix(base_rgb, fill_color.rgb * 0.70, bot_step);
         } else {
             base_rgb = mix(fill_color.rgb * 1.08, fill_color.rgb * 0.86, local_uv.y);
 

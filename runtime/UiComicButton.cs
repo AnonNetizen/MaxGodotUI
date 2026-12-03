@@ -358,18 +358,43 @@ public partial class UiComicButton : Button
                 if (OwnerButton.HardCelShading)
                 {
                     Vector2 cCenter = new(w * 0.5f, h * 0.5f);
-                    // Crisp 2-tone cel top lit facet + hard lower shadow step
-                    Vector2[] topFacet = BuildHorizontalSlice(poly, 0.0f, 0.22f);
-                    if (topFacet.Length >= 3)
-                        UiVector.DrawPolygonAA(this, topFacet, fill.Lightened(0.24f));
-                    Vector2[] botFacet = BuildHorizontalSlice(poly, 0.80f, 1.0f);
-                    if (botFacet.Length >= 3)
-                        UiVector.DrawPolygonAA(this, botFacet, fill.Darkened(0.28f));
-
-                    if (OwnerButton.InnerTrimColor.A > 0.01f)
+                    if (h <= 110f)
                     {
-                        var trimPoly = InsetPoly(poly, cCenter, OwnerButton.BorderWidth * 0.65f + 1.8f);
-                        UiVector.DrawPolylineAA(this, trimPoly, OwnerButton.InnerTrimColor, 1.8f, closed: true);
+                        // Pixel-clamped crisp catchlight & sturdy 3D lower push-button lip
+                        float topRatio = Math.Min(0.18f, 7f / Math.Max(16f, h));
+                        float botRatio = Math.Min(0.20f, 8f / Math.Max(16f, h)) * (1f - press * 0.45f);
+                        Vector2[] topFacet = BuildHorizontalSlice(poly, 0.0f, topRatio);
+                        if (topFacet.Length >= 3)
+                            UiVector.DrawPolygonAA(this, topFacet, fill.Lightened(0.22f));
+                        if (botRatio > 0.02f)
+                        {
+                            Vector2[] botFacet = BuildHorizontalSlice(poly, 1.0f - botRatio, 1.0f);
+                            if (botFacet.Length >= 3)
+                                UiVector.DrawPolygonAA(this, botFacet, fill.Darkened(0.28f));
+                        }
+                        if (OwnerButton.InnerTrimColor.A > 0.01f)
+                        {
+                            var trimPoly = InsetPoly(poly, cCenter, OwnerButton.BorderWidth * 0.65f + 1.8f);
+                            UiVector.DrawPolylineAA(this, trimPoly, OwnerButton.InnerTrimColor, 2.2f, closed: true);
+                        }
+                    }
+                    else
+                    {
+                        // Tall display tile (e.g. 428x420 shop offer): crisp outer colored rim, subtle 3px catchlight, 6px bottom lip
+                        float trimW = 4.2f;
+                        if (OwnerButton.InnerTrimColor.A > 0.01f)
+                        {
+                            var outerRim = InsetPoly(poly, cCenter, OwnerButton.BorderWidth * 0.5f + 1.5f);
+                            UiVector.DrawPolylineAA(this, outerRim, OwnerButton.InnerTrimColor, trimW, closed: true);
+                        }
+                        float botRatio = Math.Min(0.06f, 6.5f / Math.Max(40f, h));
+                        Vector2[] botFacet = BuildHorizontalSlice(poly, 1.0f - botRatio, 1.0f);
+                        if (botFacet.Length >= 3)
+                            UiVector.DrawPolygonAA(this, botFacet, fill.Darkened(0.24f));
+                        float topRatio = Math.Min(0.03f, 3.5f / Math.Max(40f, h));
+                        Vector2[] topFacet = BuildHorizontalSlice(poly, 0.0f, topRatio);
+                        if (topFacet.Length >= 3)
+                            UiVector.DrawPolygonAA(this, topFacet, fill.Lightened(0.18f));
                     }
                 }
                 else

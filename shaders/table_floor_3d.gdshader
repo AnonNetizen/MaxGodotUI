@@ -21,7 +21,7 @@ void fragment() {
 	float grain = (hash21(floor(p * 18.0)) - 0.5) * 0.015;
 
 	float radial = clamp(length(p / vec2(22.0, 15.0)), 0.0, 1.0);
-	vec3 studio_base = mix(vec3(0.072, 0.064, 0.082), vec3(0.032, 0.030, 0.042), radial);
+	vec3 studio_base = mix(vec3(0.075, 0.175, 0.265), vec3(0.040, 0.105, 0.185), radial);
 	studio_base += vec3(plank * 0.008 + grain);
 	studio_base *= (1.0 - max(seam_y, seam_x) * 0.26);
 

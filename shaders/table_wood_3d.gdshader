@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode cull_back;
 
-uniform vec4 wood_dark : source_color = vec4(0.11, 0.065, 0.042, 1.0);
-uniform vec4 wood_mid : source_color = vec4(0.24, 0.145, 0.092, 1.0);
-uniform vec4 wood_hi : source_color = vec4(0.35, 0.215, 0.135, 1.0);
+uniform vec4 wood_dark : source_color = vec4(0.075, 0.125, 0.210, 1.0);
+uniform vec4 wood_mid : source_color = vec4(0.125, 0.205, 0.330, 1.0);
+uniform vec4 wood_hi : source_color = vec4(0.205, 0.320, 0.475, 1.0);
 
 varying vec3 v_world_pos;
 

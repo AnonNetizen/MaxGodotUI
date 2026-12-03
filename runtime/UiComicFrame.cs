@@ -29,6 +29,9 @@ public partial class UiComicFrame : Control
     [Export] public Color InnerTrimColor { get; set; } = Colors.Transparent;
     [Export] public float InnerTrimWidth { get; set; }
     [Export] public bool CornerNotches { get; set; }
+    [Export] public float HeaderHeight { get; set; }
+    [Export] public Color HeaderColor { get; set; } = Colors.Transparent;
+    [Export] public float LipDepth { get; set; } = 6f;
 
     public int Detail { get; private set; } = 2;
     private Texture2D? halftoneTexture;
@@ -148,35 +151,74 @@ public partial class UiComicFrame : Control
         }
         else
         {
-            UiVector.DrawPolygonAA(this, outer, FillColor);
-            if (ChamferSize > 0.5f && w > 28f && h > 24f)
+            if (LipDepth > 0.5f && FillColor.A > 0.25f)
             {
-                float cTop = Math.Clamp(ChamferSize, 3f, MathF.Min(w, h) * 0.25f);
-                float topBand = Math.Clamp(h * 0.14f, cTop + 3f, h * 0.45f);
-                if (topBand > cTop + 1f && w - cTop > cTop + 2f)
+                DrawSetTransform(new(0f, LipDepth));
+                UiVector.DrawPolygonAA(this, outer, AccentColor.Darkened(0.42f));
+                UiVector.DrawPolylineAA(this, outer, InkColor, BorderWidth, closed: true);
+                DrawSetTransform(Vector2.Zero);
+            }
+
+            float bezel = Math.Clamp(BorderWidth + 2.5f, 5.5f, Math.Min(w, h) * 0.14f);
+            Vector2[] innerWell = BuildChamferedInset(w, h, bezel);
+            bool drawTray = w > 28f && h > 28f && AccentColor.A > 0.05f;
+
+            if (drawTray)
+            {
+                UiVector.DrawPolygonAA(this, outer, AccentColor);
+                float cTop = ChamferSize > 0.5f ? Math.Clamp(ChamferSize, 2f, Math.Min(w, h) * 0.28f) : 4f;
+                UiVector.DrawLineAA(this, new(cTop + 2f, BorderWidth * 0.55f), new(w - cTop - 2f, BorderWidth * 0.55f),
+                    AccentColor.Lightened(0.30f), 2.5f);
+                UiVector.DrawPolygonAA(this, innerWell, FillColor);
+
+                if (HeaderHeight > 10f && HeaderHeight < h - bezel - 6f)
                 {
-                    UiVector.DrawPolygonAA(this, [new(cTop, 2f), new(w - cTop, 2f), new(w - 2f, cTop), new(w - 2f, topBand), new(2f, topBand), new(2f, cTop)],
-                        FillColor.Lightened(0.18f));
+                    float hdrBot = Math.Min(HeaderHeight, h - bezel - 6f);
+                    Vector2[] hdrPoly = ClipPolygonAboveY(innerWell, hdrBot);
+                    if (hdrPoly.Length >= 3)
+                    {
+                        Color hdrFill = HeaderColor.A > 0.01f ? HeaderColor : FillColor.Darkened(0.24f);
+                        UiVector.DrawPolygonAA(this, hdrPoly, hdrFill);
+                        UiVector.DrawLineAA(this, new(bezel, hdrBot), new(w - bezel, hdrBot), AccentColor, 3.0f);
+                    }
                 }
+                else
+                {
+                    float cIn = ChamferSize > 0.5f ? Math.Clamp(ChamferSize - bezel * 0.4f, 2f, Math.Min(w, h) * 0.25f) : 2f;
+                    UiVector.DrawLineAA(this, new(bezel + cIn, bezel + 1.5f), new(w - bezel - cIn, bezel + 1.5f),
+                        new Color(InkColor, 0.36f), 3.0f);
+                }
+
+                DrawHalftoneInside(innerWell, w, h);
+                UiVector.DrawPolylineAA(this, innerWell, new Color(InkColor, 0.85f), 2.0f, closed: true);
             }
-            DrawHalftoneInside(outer, w, h);
-            if (InnerTrimWidth > 0.2f && InnerTrimColor.A > 0.01f)
+            else
             {
-                float inset = BorderWidth * 0.6f + 2.2f;
-                Vector2[] trimPoly = BuildChamferedInset(w, h, inset);
-                UiVector.DrawPolylineAA(this, trimPoly, InnerTrimColor, InnerTrimWidth, closed: true);
+                UiVector.DrawPolygonAA(this, outer, FillColor);
+                DrawHalftoneInside(outer, w, h);
             }
-            if (CornerNotches && InnerTrimColor.A > 0.01f && w > 28f && h > 28f)
-            {
-                float n = Math.Clamp(ChamferSize > 1f ? ChamferSize * 1.15f : 14f, 6f, MathF.Min(22f, MathF.Min(w, h) * 0.35f));
-                Color notchCol = InnerTrimColor.Lightened(0.18f);
-                UiVector.DrawPolygonAA(this, [new(4f, 4f), new(4f + n, 4f), new(4f, 4f + n)], notchCol);
-                UiVector.DrawPolygonAA(this, [new(w - 4f, 4f), new(w - 4f - n, 4f), new(w - 4f, 4f + n)], notchCol);
-                UiVector.DrawPolygonAA(this, [new(4f, h - 4f), new(4f + n, h - 4f), new(4f, h - 4f - n)], notchCol);
-                UiVector.DrawPolygonAA(this, [new(w - 4f, h - 4f), new(w - 4f - n, h - 4f), new(w - 4f, h - 4f - n)], notchCol);
-            }
+
             UiVector.DrawPolylineAA(this, outer, InkColor, BorderWidth, closed: true);
         }
+    }
+
+    private static Vector2[] ClipPolygonAboveY(Vector2[] poly, float yMax)
+    {
+        if (poly.Length < 3) return [];
+        var result = new System.Collections.Generic.List<Vector2>(poly.Length + 2);
+        for (int i = 0; i < poly.Length; i++)
+        {
+            Vector2 a = poly[i], b = poly[(i + 1) % poly.Length];
+            bool aIn = a.Y <= yMax;
+            bool bIn = b.Y <= yMax;
+            if (aIn) result.Add(a);
+            if (aIn != bIn && Math.Abs(b.Y - a.Y) > 0.001f)
+            {
+                float t = (yMax - a.Y) / (b.Y - a.Y);
+                result.Add(a.Lerp(b, t));
+            }
+        }
+        return [.. result];
     }
 
     private void DrawHalftoneInside(Vector2[] clipPoly, float w, float h)
