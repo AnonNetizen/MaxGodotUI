@@ -77,19 +77,6 @@ void fragment() {
 
 				body_rgb = base_fill;
 			}
-
-			// Leading 4-point comic spark star right on the progress crest (clamped inside right edge on full bar)
-			if (detail >= 1 && ratio > 0.02) {
-				float star_x = min(ratio, 0.935);
-				vec2 sp = vec2((uv_in.x - star_x) * inner_size.x, (uv_in.y - 0.5) * inner_size.y);
-				vec2 asp = abs(sp);
-				float star_r = 12.0 + overdrive * 4.5 + (detail == 2 ? sin(t * 7.0) * 2.0 : 0.0);
-				float s_d = min(max(asp.x - star_r, asp.y - 2.4), max(asp.y - star_r * 0.95, asp.x - 2.4));
-				float s_dia = (asp.x + asp.y) - star_r * 0.45;
-				float s_mask = 1.0 - smoothstep(-1.0, 1.0, min(s_d, s_dia));
-				vec3 sp_col = overdrive > 0.5 ? vec3(1.0, 0.96, 0.68) : hot_color.rgb;
-				body_rgb = mix(body_rgb, sp_col, s_mask);
-			}
 		}
 
 		// Inner brass trim frame & weighted outer ink contour

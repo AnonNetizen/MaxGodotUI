@@ -61,16 +61,16 @@ void fragment() {
 	vec3 col = base_color.rgb;
 	if (mask > 0.001) {
 		float t = detail >= 2 ? time_sec : 0.0;
-		// Concentrate fractured lava fissures on the right half so left title/description text stays ultra-readable
-		float zone = smoothstep(0.28, 0.92, UV.x) * 0.85 + smoothstep(0.55, 0.98, UV.y) * 0.40;
-		if (detail >= 1 && zone > 0.05) {
-			float ve = voronoi_edge(p * 0.038);
-			float pulse = 0.82 + 0.18 * sin(t * 3.6 + p.x * 0.03);
-			float fissure = (1.0 - smoothstep(0.03, 0.09, ve)) * clamp(zone, 0.0, 1.0);
-			float hot_fissure = (1.0 - smoothstep(0.008, 0.035, ve)) * clamp(zone, 0.0, 1.0);
-			col = mix(col, crack_color.rgb * pulse, fissure * 0.85);
-			col = mix(col, crack_core.rgb, hot_fissure * 0.78);
+		// Restrained edge crack texture on far right + solid left warning stripe so modifier text stays effortless to read
+		float zone = smoothstep(0.58, 0.96, UV.x);
+		if (detail >= 1 && zone > 0.02) {
+			float ve = voronoi_edge(p * 0.042);
+			float pulse = 0.86 + 0.14 * sin(t * 3.0 + p.x * 0.03);
+			float fissure = (1.0 - smoothstep(0.02, 0.07, ve)) * zone;
+			col = mix(col, crack_color.rgb * pulse, fissure * 0.34);
 		}
+		float accent_bar = step(p.x, 9.0) * (1.0 - step(p.x, 3.0));
+		col = mix(col, border_color.rgb, accent_bar * 0.90);
 		float trim = smoothstep(-5.2 - aa, -5.2 + aa, d) * (1.0 - smoothstep(-3.4 - aa, -3.4 + aa, d));
 		col = mix(col, border_color.rgb, trim);
 		float ink = smoothstep(-3.4 - aa, -3.4 + aa, d);

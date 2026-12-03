@@ -15,38 +15,36 @@ void fragment() {
 	vec2 p = UV * safe_size;
 	float t = detail >= 2 ? time_sec : 0.0;
 
-	// Tapered jagged ribbon with multi-tongue animated cel-flame tail wisps on the right
+	// Crisp diagonal-cut comic war-banner (sharp mitered right tip, no wavy sine squiggle)
+	float right_cut = safe_size.x - 4.0 - p.y * 0.36;
+	float left_cap = step(3.0, p.x);
+	float y_dist = abs(p.y - safe_size.y * 0.5) - (safe_size.y * 0.41);
+	float x_dist = p.x - right_cut;
+	float d = max(y_dist, x_dist);
+
+	float sh_cut = right_cut + 3.0;
+	float sh_y = abs((p.y - 3.0) - safe_size.y * 0.5) - (safe_size.y * 0.41);
+	float sh_x = (p.x - 4.0) - sh_cut;
+	float sh_d = max(sh_y, sh_x);
+	float sh_mask = (1.0 - smoothstep(-1.0, 1.0, sh_d)) * step(4.0, p.x);
+
+	float aa = 1.0;
+	float body = (1.0 - smoothstep(-aa, aa, d)) * left_cap;
+	float ink_rim = smoothstep(-3.4 - aa, -3.4 + aa, d) * body;
+	float trim_rim = smoothstep(-5.6 - aa, -5.6 + aa, d) * (1.0 - smoothstep(-3.4 - aa, -3.4 + aa, d)) * body;
+
 	float u = clamp(p.x / safe_size.x, 0.0, 1.0);
 	float v = p.y / safe_size.y;
-	float tail_start = 0.68;
-	float tail_t = clamp((u - tail_start) / (1.0 - tail_start), 0.0, 1.0);
-	float taper = u < tail_start ? 0.08 : mix(0.08, 0.45, tail_t);
-	float tongues = detail >= 1 ? (sin(u * 34.0 - t * 8.2) * 0.075 + sin(u * 58.0 + t * 5.0) * 0.04) * smoothstep(0.50, 0.96, u) : 0.0;
-	float y_dist = abs(v - 0.5 + tongues) - (0.42 - taper);
+	vec3 col = mix(fill_mid.rgb, fill_dark.rgb, smoothstep(0.40, 0.76, v));
+	col = mix(col, flame_hot.rgb, step(v, 0.26) * 0.50);
+	if (detail >= 2) {
+		float sheen = smoothstep(0.14, 0.02, abs((u * 1.1 - v * 0.25) - fract(t * 0.28) * 1.8 + 0.3));
+		col += flame_hot.rgb * sheen * 0.28;
+	}
+	col = mix(col, trim_color.rgb, trim_rim);
 
-	// Shadow silhouette
-	float sh_u = clamp((p.x - 4.0) / safe_size.x, 0.0, 1.0);
-	float sh_v = (p.y - 4.0) / safe_size.y;
-	float sh_taper = sh_u < tail_start ? 0.08 : mix(0.08, 0.45, clamp((sh_u - tail_start) / (1.0 - tail_start), 0.0, 1.0));
-	float sh_d = abs(sh_v - 0.5 + tongues) - (0.42 - sh_taper);
-	float sh_mask = (1.0 - smoothstep(-0.02, 0.02, sh_d)) * step(4.0, p.x) * step(p.x, safe_size.x - 2.0);
-
-	float aa = 0.022;
-	float body = 1.0 - smoothstep(-aa, aa, y_dist);
-	float ink_rim = (1.0 - smoothstep(-aa, aa, y_dist - 0.055)) * smoothstep(-0.06, 0.0, y_dist);
-	float left_cap = step(3.0, p.x);
-
-	vec3 col = mix(fill_mid.rgb, fill_dark.rgb, smoothstep(0.35, 0.78, v));
-	// Top cel-lit bevel & gold hairline
-	col = mix(col, flame_hot.rgb, step(v, 0.24) * 0.65);
-	col = mix(col, flame_hot.rgb, smoothstep(0.68, 0.96, u) * 0.85);
-	float trim = smoothstep(0.03, 0.01, abs(y_dist + 0.08)) * step(u, 0.78);
-	col = mix(col, trim_color.rgb, trim);
-
-	float main_a = max(body, ink_rim) * left_cap;
 	vec3 main_rgb = mix(col, ink_color.rgb, ink_rim);
-
-	vec3 final_rgb = mix(ink_color.rgb, main_rgb, main_a);
-	float final_a = max(main_a, sh_mask * 0.88);
+	vec3 final_rgb = mix(ink_color.rgb, main_rgb, body);
+	float final_a = max(body, sh_mask * 0.85);
 	COLOR = vec4(final_rgb, final_a) * COLOR;
 }

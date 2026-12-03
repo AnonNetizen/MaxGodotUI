@@ -71,23 +71,15 @@ void fragment() {
 	float row_dist = abs(fract((p.y / grid_spacing.y) + row_off) - 0.5) * grid_spacing.y;
 	float row_ticks = row_tick_zone * smoothstep(0.018, 0.004, row_dist) * step(abs(p.y), row_limit);
 
-	float r_center = length(p);
-	float compass_ring = smoothstep(0.024, 0.006, abs(r_center - 0.65)) * 0.14;
-	float compass_ring_outer = smoothstep(0.020, 0.006, abs(r_center - 2.35)) * 0.10;
-	float diag_circuit = smoothstep(0.020, 0.005, abs(abs(p.x) - abs(p.y))) * step(0.68, r_center) * step(r_center, 3.85) * 0.09;
-	float compass_cross = (smoothstep(0.014, 0.003, abs(p.x)) * step(abs(p.y), 0.95)
-		+ smoothstep(0.014, 0.003, abs(p.y)) * step(abs(p.x), 0.95)) * 0.10;
-
 	float ink_frame = smoothstep(0.045, 0.014, abs(play_sdf + 0.045));
 	mat_col = mix(mat_col, vec3(0.024, 0.018, 0.042), ink_frame * 0.88);
 
-	float foil_mask = clamp(outer_line * 0.72 + inner_line * 0.42 + corner_mark * 0.95 + (col_ticks + row_ticks) * 0.65 + compass_ring + compass_ring_outer + diag_circuit + compass_cross, 0.0, 1.0);
+	float foil_mask = clamp(outer_line * 0.72 + inner_line * 0.42 + corner_mark * 0.95 + (col_ticks + row_ticks) * 0.65, 0.0, 1.0);
 	mat_col = mix(mat_col, gold_foil, foil_mask * 0.84);
 
 	float pulse = 0.82 + 0.18 * sin(time_sec * 2.2) * effects_active;
 	float mood_band = smoothstep(0.11, 0.0, abs(play_sdf)) * 0.28 + smoothstep(0.38, 0.0, abs(play_sdf)) * 0.07;
-	float circuit_emit = (compass_ring_outer + diag_circuit) * 0.85 * mood_energy * pulse;
-	vec3 mood_emit = mood_color.rgb * (mood_band * mood_energy * pulse + circuit_emit);
+	vec3 mood_emit = mood_color.rgb * (mood_band * mood_energy * pulse);
 
 	ALBEDO = mat_col;
 	ROUGHNESS = clamp(0.89 - weave_a * 0.04 - foil_mask * 0.42, 0.42, 0.96);
