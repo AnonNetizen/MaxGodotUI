@@ -24,6 +24,7 @@ public partial class UiCardMotionTile : Control
 	};
 
 	private Control? cardVisual;
+	private UiCardTilt3D? tilt3D;
 	private Vector2? mountedHostSize;
 	private StyleBoxFlat? rimStyle;
 	private Panel? rimPanel;
@@ -48,11 +49,15 @@ public partial class UiCardMotionTile : Control
 	};
 
 	public Control VisualHost => visualHost;
+	public UiCardTilt3D? Tilt3D => tilt3D;
 	public int BaseZIndex { get; set; }
 	public int HoverZIndex { get; set; } = 40;
 	public float HoverScale { get; set; } = 1.18f;
 	public float EntranceDelay { get; set; }
 	public bool IdleWhenUnhovered { get; set; }
+	public bool Enable3DTilt { get; set; } = true;
+	public float MaxTiltYawDegrees { get; set; } = 16f;
+	public float MaxTiltPitchDegrees { get; set; } = 14f;
 	public bool IsHovered => hovered;
 	public bool IsEntering => entering;
 	public bool ShowHoverRim { get; set; } = true;
@@ -122,10 +127,33 @@ public partial class UiCardMotionTile : Control
 
 		Vector2 targetSize = hostSize ?? (CustomMinimumSize.X > 0 && CustomMinimumSize.Y > 0 ? CustomMinimumSize : Size);
 		mountedHostSize = targetSize;
-		ApplyHostBounds(targetSize);
 		visual.Position = Vector2.Zero;
-		visualHost.AddChild(visual);
-		hoverRim.MoveToFront();
+		if (Enable3DTilt && targetSize.X > 1f && targetSize.Y > 1f)
+		{
+			if (tilt3D is null || !IsInstanceValid(tilt3D))
+			{
+				tilt3D = new UiCardTilt3D { Name = "Tilt3D", MouseFilter = MouseFilterEnum.Ignore };
+				visualHost.AddChild(tilt3D);
+			}
+			tilt3D.Configure(targetSize, oversampleScale: 1.25f);
+			tilt3D.MountContent(visual);
+			if (hoverRim.GetParent() != tilt3D.ContentRoot)
+				hoverRim.Reparent(tilt3D.ContentRoot, keepGlobalTransform: false);
+			hoverRim.MoveToFront();
+		}
+		else
+		{
+			if (tilt3D is not null && IsInstanceValid(tilt3D))
+			{
+				tilt3D.QueueFree();
+				tilt3D = null;
+			}
+			if (hoverRim.GetParent() != visualHost)
+				hoverRim.Reparent(visualHost, keepGlobalTransform: false);
+			visualHost.AddChild(visual);
+			hoverRim.MoveToFront();
+		}
+		ApplyHostBounds(targetSize);
 	}
 
 	public override void _Ready()
@@ -220,6 +248,7 @@ public partial class UiCardMotionTile : Control
 		Motion.IdleEnabled = allowIdle;
 		Motion.Resting = allowIdle;
 		Motion.Step(delta, pointer, normalized, true, false);
+		tilt3D?.SetTiltTarget(hovered, normalized, lockedStyle ? 9f : MaxTiltYawDegrees, lockedStyle ? 8f : MaxTiltPitchDegrees);
 
 		float targetRim = hovered && ShowHoverRim && !lockedStyle ? 1f : 0f;
 		if (Mathf.Abs(rimAlpha - targetRim) > 0.005f)
@@ -231,10 +260,12 @@ public partial class UiCardMotionTile : Control
 				rimStyle.ShadowColor = new Color(HoverRimColor.R, HoverRimColor.G, HoverRimColor.B, 0.42f * rimAlpha);
 			}
 			hoverRim.Visible = rimAlpha > 0.01f;
+			tilt3D?.RequestCapture(2);
 		}
 		else if (targetRim <= 0f && hoverRim.Visible)
 		{
 			hoverRim.Visible = false;
+			tilt3D?.RequestCapture(2);
 		}
 	}
 
@@ -258,6 +289,10 @@ public partial class UiCardMotionTile : Control
 			? Math.Clamp((lastLocalPointer.X / hostSize.X - 0.5f) * 2f, -1f, 1f)
 			: 0f;
 		Motion.SetHover(value, value ? lastLocalPointer : hostSize * 0.5f, direction, true);
+		Vector2 normPtr = value && hostSize.X > 1f && hostSize.Y > 1f
+			? new Vector2(Math.Clamp(lastLocalPointer.X / hostSize.X, 0f, 1f), Math.Clamp(lastLocalPointer.Y / hostSize.Y, 0f, 1f))
+			: new Vector2(0.5f, 0.5f);
+		tilt3D?.SetTiltTarget(value, normPtr, lockedStyle ? 9f : MaxTiltYawDegrees, lockedStyle ? 8f : MaxTiltPitchDegrees);
 
 		if (value)
 		{
@@ -295,18 +330,18 @@ public partial class UiCardMotionTile : Control
 		Motion.Resting = allowIdle;
 		if (lockedStyle)
 		{
-			Motion.IdleTiltDegrees = 0.65f;
+			Motion.IdleTiltDegrees = 0.4f;
 			Motion.IdleBobAmplitude = 1.4f;
 			Motion.IdleBreathScale = 0.004f;
-			Motion.MaxHoverTiltDegrees = 2.5f;
+			Motion.MaxHoverTiltDegrees = 1.0f;
 			Motion.HoverScaleBoost = 0.06f;
 		}
 		else
 		{
-			Motion.IdleTiltDegrees = 1.4f;
+			Motion.IdleTiltDegrees = 0.6f;
 			Motion.IdleBobAmplitude = 2.6f;
 			Motion.IdleBreathScale = 0.009f;
-			Motion.MaxHoverTiltDegrees = 6.5f;
+			Motion.MaxHoverTiltDegrees = 1.6f;
 			Motion.HoverScaleBoost = Math.Max(0f, HoverScale - 1f);
 		}
 	}
@@ -326,8 +361,17 @@ public partial class UiCardMotionTile : Control
 			return;
 		visualHost.Size = size;
 		visualHost.PivotOffset = size * 0.5f;
-		hoverRim.Size = size + new Vector2(4f, 4f);
-		hoverRim.Position = new Vector2(-2f, -2f);
+		if (tilt3D is not null && IsInstanceValid(tilt3D))
+		{
+			tilt3D.Position = Vector2.Zero;
+			hoverRim.Size = size;
+			hoverRim.Position = Vector2.Zero;
+		}
+		else
+		{
+			hoverRim.Size = size + new Vector2(4f, 4f);
+			hoverRim.Position = new Vector2(-2f, -2f);
+		}
 		if (rimPanel is not null)
 		{
 			rimPanel.Size = hoverRim.Size;
