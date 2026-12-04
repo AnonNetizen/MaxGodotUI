@@ -19,10 +19,19 @@ public partial class UiHandFan : Control
             .HasPoint((point - Center).Rotated(-Angle));
     }
 
+    private sealed class SpringPose
+    {
+        public Vector2 Center, CenterVel, Scale, ScaleVel, TargetCenter, TargetScale;
+        public float Angle, AngleVel, TargetAngle;
+        public bool IsHoveredTarget;
+    }
+
     private readonly Dictionary<long, Control> items = [];
     private readonly Dictionary<long, Tween> movements = [];
+    private readonly Dictionary<long, SpringPose> springs = [];
     private readonly Dictionary<long, Control> drawBacks = [];
     private readonly HashSet<long> departing = [];
+    private readonly HashSet<long> drawingIds = [];
     private readonly Dictionary<long, SlotPose> slots = [];
     private readonly Control discardMotionHost = new() { Name = "DiscardMotionHost", MouseFilter = MouseFilterEnum.Ignore };
     private UiHighlight? selectionHighlight;
@@ -65,9 +74,14 @@ public partial class UiHandFan : Control
     public float ExpandedY { get; set; } = 810f;
     public float HoverLiftY { get; set; } = 28f;
     public float HoverScale { get; set; } = 1.08f;
+    public float BaseScale { get; set; } = 1f;
     public float SelectedLiftY { get; set; } = 22f;
     public float SelectedScale { get; set; } = 1f;
     public float NeighborShiftX { get; set; } = 28f;
+    public bool ContinuousSpringLayout { get; set; }
+    public bool TaperedNeighborShift { get; set; }
+    public float SpringFrequency { get; set; } = 15.0f;
+    public float HoverSpringFrequency { get; set; } = 18.5f;
     public bool MoveAimingCardToCenter { get; set; } = true;
     public Vector2 DefaultDrawOrigin { get; set; } = new(1788, 860);
     public Vector2 AimCenter { get; set; } = new(960, 936);
@@ -151,6 +165,8 @@ public partial class UiHandFan : Control
             internalTimeline.Advance(TimelineChannel, delta);
 
         transitionRemaining = Math.Max(0, transitionRemaining - delta);
+        if (ContinuousSpringLayout)
+            StepSprings(delta);
         if (hovered is long id && RetainHover?.Invoke(id) != true &&
             items.TryGetValue(id, out var hoveredCard) &&
             !VisibleContains(hoveredCard, pointer) && CardAt(pointer) == null)
@@ -247,6 +263,8 @@ public partial class UiHandFan : Control
         foreach (long id in items.Keys.Except(next).ToArray())
         {
             StopMovement(id);
+            springs.Remove(id);
+            drawingIds.Remove(id);
             var card = items[id];
             RemoveChild(card);
             card.QueueFree();
@@ -280,6 +298,8 @@ public partial class UiHandFan : Control
             drawEpoch++;
             int epoch = drawEpoch;
             timeline.CancelTarget(this);
+            drawingIds.Clear();
+            foreach (long eid in entering) drawingIds.Add(eid);
             ApplyLayout(initialized ? Duration(.20) : 0, skipIds: entering);
 
             long[] enteringOrdered = next.Where(entering.Contains).ToArray();
@@ -323,14 +343,14 @@ public partial class UiHandFan : Control
                 if (full)
                 {
                     card.Position = origin - card.Size / 2;
-                    card.Scale = new(.62f, .62f);
+                    card.Scale = new Vector2(.62f, .62f) * BaseScale;
                     card.Rotation = Mathf.DegToRad(-28f + i * 4f);
                     card.Modulate = new(1, 1, 1, 0f);
                 }
                 else
                 {
                     card.Position = pose.Center + new Vector2(40f, 0f) - card.Size / 2;
-                    card.Scale = Vector2.One;
+                    card.Scale = Vector2.One * BaseScale;
                     card.Rotation = pose.Angle;
                     card.Modulate = new(1, 1, 1, 0f);
                 }
@@ -406,17 +426,18 @@ public partial class UiHandFan : Control
                             item.Back.Hide();
                             if (item.Front != item.Card) item.Front.Show();
                         }
-                        item.Card.Scale = new(baseScale * flipX, baseScale);
+                        item.Card.Scale = new Vector2(baseScale * flipX, baseScale) * BaseScale;
                     }
                     else
                     {
-                        item.Card.Scale = new(baseScale, baseScale);
+                        item.Card.Scale = new Vector2(baseScale, baseScale) * BaseScale;
                     }
                 }
             }), TimelineChannel, Callable.From(() =>
             {
                 if (epoch != drawEpoch) return;
                 transitionRemaining = 0;
+                drawingIds.Clear();
                 for (int i = 0; i < animItems.Length; i++)
                 {
                     var item = animItems[i];
@@ -424,10 +445,14 @@ public partial class UiHandFan : Control
                     if (!IsInstanceValid(item.Card)) continue;
                     item.Card.Position = item.Dest - item.Card.Size / 2;
                     item.Card.Rotation = item.DestAngle;
-                    item.Card.Scale = Vector2.One;
+                    item.Card.Scale = Vector2.One * BaseScale;
                     item.Card.Modulate = Colors.White;
                     item.Card.ZIndex = Math.Max(0, item.Index);
+                    if (ContinuousSpringLayout)
+                        SyncSpringPose(item.Id, item.Dest, item.DestAngle, Vector2.One * BaseScale);
                 }
+                if (ContinuousSpringLayout && hovered != null)
+                    ApplyLayout(Duration(.14));
             }));
             initialized = true;
             return;
@@ -435,6 +460,7 @@ public partial class UiHandFan : Control
 
         drawEpoch++;
         timeline.CancelTarget(this);
+        drawingIds.Clear();
         foreach (long id in drawBacks.Keys.ToArray()) ClearDrawBack(id);
         transitionRemaining = 0;
 
@@ -443,7 +469,7 @@ public partial class UiHandFan : Control
             var card = items[id];
             card.Position = ((initialized || animateInitial) ? DefaultDrawOrigin : slots[id].Center) - card.Size / 2;
             card.Rotation = (initialized || animateInitial) ? 0 : slots[id].Angle;
-            card.Scale = (initialized || animateInitial) ? new(.65f, .65f) : Vector2.One;
+            card.Scale = ((initialized || animateInitial) ? new Vector2(.65f, .65f) : Vector2.One) * BaseScale;
         }
         ApplyLayout(initialized && changed ? Duration(.20) : 0, entering);
         if (initialized && changed) transitionRemaining = Duration(entering.Count > 0 ? .28 : .20);
@@ -510,6 +536,9 @@ public partial class UiHandFan : Control
     {
         if (!new Rect2(Vector2.Zero, CanvasSize).HasPoint(point)) return null;
         if (selected is long chosen && !departing.Contains(chosen) && items.TryGetValue(chosen, out var active) && VisibleContains(active, point)) return chosen;
+        if (ContinuousSpringLayout && hovered is long hid && !departing.Contains(hid) && !IsAiming(hid) &&
+            items.TryGetValue(hid, out var activeHover) && VisibleContains(activeHover, point))
+            return hid;
         for (int i = fanOrder.Length - 1; i >= 0; i--)
             if (!IsAiming(fanOrder[i]) && slots[fanOrder[i]].Contains(point)) return fanOrder[i];
         if (hovered is long id && items.TryGetValue(id, out var focus) && VisibleContains(focus, point)) return id;
@@ -644,13 +673,14 @@ public partial class UiHandFan : Control
             OnCardExpandedChanged?.Invoke(card, expanded);
             card.ZIndex = expanded ? 40 : id == selected ? 25 : i;
             Vector2 center = pose.Center;
-            Vector2 targetScale = Vector2.One;
+            Vector2 targetScale = Vector2.One * BaseScale;
             if (expanded)
             {
+                float hoverFactor = OnCardExpandedChanged == null ? HoverScale : 1f;
+                float maxCenterY = CanvasSize.Y - CardSize.Y * hoverFactor * 0.5f - 14f;
                 center = new Vector2(Math.Clamp(center.X, HandLeft + ExpandedEdgeMargin, HandRight - ExpandedEdgeMargin),
-                    OnCardExpandedChanged != null ? ExpandedY : Math.Min(ExpandedY, pose.Center.Y - HoverLiftY));
-                if (OnCardExpandedChanged == null)
-                    targetScale = Vector2.One * HoverScale;
+                    OnCardExpandedChanged != null ? ExpandedY : Math.Clamp(Math.Min(ExpandedY, pose.Center.Y - HoverLiftY), 80f, maxCenterY));
+                targetScale = Vector2.One * (BaseScale * hoverFactor);
             }
             else if (IsAiming(id) && MoveAimingCardToCenter)
             {
@@ -659,11 +689,13 @@ public partial class UiHandFan : Control
             else if (id == selected)
             {
                 center.Y -= SelectedLiftY;
-                targetScale = Vector2.One * SelectedScale;
+                targetScale = Vector2.One * (BaseScale * SelectedScale);
             }
             else if (focusIndex >= 0)
             {
-                center.X += i < focusIndex ? -NeighborShiftX : NeighborShiftX;
+                int dist = Math.Abs(i - focusIndex);
+                float taper = !TaperedNeighborShift ? 1f : dist == 1 ? 1.0f : dist == 2 ? 0.58f : 0.30f;
+                center.X += (i < focusIndex ? -NeighborShiftX : NeighborShiftX) * taper;
             }
 
             if (!expanded)
@@ -680,6 +712,32 @@ public partial class UiHandFan : Control
     private void MoveCard(long id, Vector2 center, float angle, Vector2 scale, double duration, double delay = 0, bool overshoot = false)
     {
         var card = items[id];
+        if (ContinuousSpringLayout)
+        {
+            if (duration <= 0)
+            {
+                SyncSpringPose(id, center, angle, scale);
+                card.Position = center - card.Size / 2;
+                card.Rotation = angle;
+                card.Scale = scale;
+                return;
+            }
+            if (!springs.TryGetValue(id, out var spring))
+            {
+                spring = new SpringPose
+                {
+                    Center = card.Position + card.Size / 2,
+                    Angle = card.Rotation,
+                    Scale = card.Scale,
+                };
+                springs[id] = spring;
+            }
+            spring.TargetCenter = center;
+            spring.TargetAngle = angle;
+            spring.TargetScale = scale;
+            spring.IsHoveredTarget = id == hovered;
+            return;
+        }
         if (duration <= 0)
         {
             card.Position = center - card.Size / 2;
@@ -694,6 +752,56 @@ public partial class UiHandFan : Control
         tween.TweenProperty(card, "rotation", angle, duration).SetDelay(delay);
         tween.TweenProperty(card, "scale", scale, duration).SetDelay(delay);
         movements[id] = tween;
+    }
+
+    private void SyncSpringPose(long id, Vector2 center, float angle, Vector2 scale)
+    {
+        if (!springs.TryGetValue(id, out var spring))
+        {
+            spring = new SpringPose();
+            springs[id] = spring;
+        }
+        spring.Center = spring.TargetCenter = center;
+        spring.Angle = spring.TargetAngle = angle;
+        spring.Scale = spring.TargetScale = scale;
+        spring.CenterVel = Vector2.Zero;
+        spring.AngleVel = 0f;
+        spring.ScaleVel = Vector2.Zero;
+        spring.IsHoveredTarget = id == hovered;
+    }
+
+    private void StepSprings(double delta)
+    {
+        double clamped = Math.Clamp(delta, 0.0, 0.05);
+        int substeps = Math.Max(1, (int)Math.Ceiling(clamped * 120.0));
+        float dt = (float)(clamped / substeps);
+        if (dt <= 0f) return;
+
+        foreach (long id in order)
+        {
+            if (departing.Contains(id) || drawingIds.Contains(id) || !items.TryGetValue(id, out var card) || !IsInstanceValid(card))
+                continue;
+            if (!springs.TryGetValue(id, out var spring))
+                continue;
+
+            float omega = spring.IsHoveredTarget ? HoverSpringFrequency : SpringFrequency;
+            float k = omega * omega;
+            float c = 2f * omega;
+            for (int step = 0; step < substeps; step++)
+            {
+                spring.CenterVel += (k * (spring.TargetCenter - spring.Center) - c * spring.CenterVel) * dt;
+                spring.Center += spring.CenterVel * dt;
+
+                spring.AngleVel += (k * (spring.TargetAngle - spring.Angle) - c * spring.AngleVel) * dt;
+                spring.Angle += spring.AngleVel * dt;
+
+                spring.ScaleVel += (k * (spring.TargetScale - spring.Scale) - c * spring.ScaleVel) * dt;
+                spring.Scale += spring.ScaleVel * dt;
+            }
+            card.Position = spring.Center - card.Size / 2;
+            card.Rotation = spring.Angle;
+            card.Scale = spring.Scale;
+        }
     }
 
     public void AnimatePlayed(long id)
@@ -817,6 +925,7 @@ public partial class UiHandFan : Control
     {
         drawEpoch++;
         discardEpoch++;
+        drawingIds.Clear();
         var timeline = ResolveTimeline();
         timeline.CancelTarget(this);
         timeline.CancelTarget(discardMotionHost);
@@ -903,15 +1012,16 @@ public partial class UiHandFan : Control
 
     public Vector2 ExposedPoint(long id)
     {
+        var safeBounds = new Rect2(new(4, 4), CanvasSize - new Vector2(8, 12));
         if (selected == id)
             return items[id].GetTransform() * new Vector2(20, 28);
         var pose = slots[id];
         for (float y = 28; y < CardSize.Y; y += 12)
         {
             Vector2 point = pose.Center + new Vector2(-CardSize.X / 2 + 20, -CardSize.Y / 2 + y).Rotated(pose.Angle);
-            if (CardAt(point) == id) return point;
+            if (safeBounds.HasPoint(point) && CardAt(point) == id) return point;
         }
-        return pose.Center;
+        return pose.Center.Clamp(safeBounds.Position, safeBounds.End);
     }
 
     private bool VisibleContains(Control card, Vector2 point)
