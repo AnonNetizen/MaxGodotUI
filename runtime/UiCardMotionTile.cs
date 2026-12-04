@@ -35,9 +35,9 @@ public partial class UiCardMotionTile : Control
 
 	public SurfaceMotion Motion { get; } = new()
 	{
-		IdleEnabled = true,
+		IdleEnabled = false,
 		Inertial = true,
-		Resting = true,
+		Resting = false,
 		Stable = false,
 		IdleTiltDegrees = 1.4f,
 		IdleBobAmplitude = 2.6f,
@@ -52,6 +52,9 @@ public partial class UiCardMotionTile : Control
 	public int HoverZIndex { get; set; } = 40;
 	public float HoverScale { get; set; } = 1.18f;
 	public float EntranceDelay { get; set; }
+	public bool IdleWhenUnhovered { get; set; }
+	public bool IsHovered => hovered;
+	public bool IsEntering => entering;
 	public bool ShowHoverRim { get; set; } = true;
 	public Color HoverRimColor { get; set; } = new(1.0f, 0.86f, 0.28f, 0.92f);
 
@@ -140,7 +143,7 @@ public partial class UiCardMotionTile : Control
 			visualHost.Scale = new Vector2(0.94f, 0.94f);
 			visualHost.Position = new Vector2(0f, 10f);
 			entranceTween?.Kill();
-			entranceTween = CreateTween().SetPauseMode(Tween.TweenPauseMode.Stop);
+			entranceTween = CreateTween().SetPauseMode(Tween.TweenPauseMode.Process);
 			entranceTween.SetParallel(true);
 			entranceTween.TweenProperty(visualHost, "scale", Vector2.One, 0.22).SetDelay(EntranceDelay)
 				.SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
@@ -157,6 +160,15 @@ public partial class UiCardMotionTile : Control
 		{
 			Vector2 hs = GetHostSize();
 			Motion.Step(0.016, hs * 0.5f, new Vector2(0.5f, 0.5f), true, false, 1f, true);
+		}
+	}
+
+	public override void _Input(InputEvent @event)
+	{
+		if (hovered && @event is InputEventMouseMotion motion &&
+			!new Rect2(Vector2.Zero, Size).HasPoint(GetGlobalTransformWithCanvas().AffineInverse() * motion.Position))
+		{
+			SetHovered(false);
 		}
 	}
 
@@ -204,6 +216,9 @@ public partial class UiCardMotionTile : Control
 		}
 
 		Motion.Visual = visualHost;
+		bool allowIdle = IdleWhenUnhovered || hovered;
+		Motion.IdleEnabled = allowIdle;
+		Motion.Resting = allowIdle;
 		Motion.Step(delta, pointer, normalized, true, false);
 
 		float targetRim = hovered && ShowHoverRim && !lockedStyle ? 1f : 0f;
@@ -231,9 +246,15 @@ public partial class UiCardMotionTile : Control
 		ZIndex = value ? HoverZIndex : BaseZIndex;
 		if (value)
 			lastLocalPointer = GetLocalMousePosition();
+		else
+			lastLocalPointer = GetHostSize() * 0.5f;
+
+		bool allowIdle = IdleWhenUnhovered || value;
+		Motion.IdleEnabled = allowIdle;
+		Motion.Resting = allowIdle;
 
 		Vector2 hostSize = GetHostSize();
-		float direction = hostSize.X > 1f
+		float direction = value && hostSize.X > 1f
 			? Math.Clamp((lastLocalPointer.X / hostSize.X - 0.5f) * 2f, -1f, 1f)
 			: 0f;
 		Motion.SetHover(value, value ? lastLocalPointer : hostSize * 0.5f, direction, true);
@@ -269,6 +290,9 @@ public partial class UiCardMotionTile : Control
 
 	private void ApplyMotionProfile()
 	{
+		bool allowIdle = IdleWhenUnhovered || hovered;
+		Motion.IdleEnabled = allowIdle;
+		Motion.Resting = allowIdle;
 		if (lockedStyle)
 		{
 			Motion.IdleTiltDegrees = 0.65f;
