@@ -107,7 +107,7 @@ public partial class UiGlitchOverlay : Control
 
     private void DrawRegMark(Vector2 c, Color col)
     {
-        DrawArc(c, 7f, 0f, MathF.Tau, 16, col, 1.8f, antialiased: true);
+        DrawArc(c, 7f, 0f, System.MathF.Tau, 16, col, 1.8f, antialiased: true);
         DrawLine(c + new Vector2(-10f, 0f), c + new Vector2(10f, 0f), col, 1.6f, antialiased: true);
         DrawLine(c + new Vector2(0f, -10f), c + new Vector2(0f, 10f), col, 1.6f, antialiased: true);
     }
