@@ -8,7 +8,7 @@
 
 | 模块 | 核心能力 | 代表组件 |
 |---|---|---|
-| 卡牌与交互容器 | 扇形手牌调度与瞄准、网格悬浮动效、真透视 3D 按压倾斜、可撕裂卡包、全息闪卡与错版叠加 | [UiHandFan](runtime/UiHandFan.cs)、[UiCardMotionTile](runtime/UiCardMotionTile.cs)、[UiCardTilt3D](runtime/UiCardTilt3D.cs)、[UiPackPouch](runtime/UiPackPouch.cs)、[UiCardFx](runtime/UiCardFx.cs) |
+| 卡牌与交互容器 | 扇形手牌调度与瞄准、网格悬浮动效、真透视 3D 按压倾斜、可撕裂卡包、全息闪卡与错版叠加 | [UiCardHand](runtime/UiCardHand.cs)、[UiCardFace](runtime/UiCardFace.cs)、[UiHandFan](runtime/UiHandFan.cs)、[UiCardMotionTile](runtime/UiCardMotionTile.cs)、[UiCardTilt3D](runtime/UiCardTilt3D.cs)、[UiPackPouch](runtime/UiPackPouch.cs)、[UiCardFx](runtime/UiCardFx.cs) |
 | 美漫风格控件与面板 | 斜切／星芒／切角矢量按钮、带尖尾气泡与白边分镜框、GPU 网点面板、等离子进度条与警示裂隙牌 | [UiComicButton](runtime/UiComicButton.cs)、[UiComicFrame](runtime/UiComicFrame.cs)、[UiComicPanel](runtime/UiComicPanel.cs)、[UiEnergyBar](runtime/UiEnergyBar.cs)、[UiFracturePanel](runtime/UiFracturePanel.cs) |
 | 引导、悬停与高亮 | 多目标聚光挖空引导、自适应安全区悬停说明、距离场柔光描边、弯曲／飘带箭头与通用拖放面 | [UiSpotlightGuide](runtime/UiSpotlightGuide.cs)、[HoverInspector](runtime/HoverInspector.cs)、[HoverDetails](runtime/HoverDetails.cs)、[UiHighlight](runtime/UiHighlight.cs)、[UiArrow](runtime/UiArrow.cs) |
 | 动效时间轴与手感反馈 | 宿主显式时钟与效果预算、可中断滑入滑出、浮游／拖拽惯性运动、挤压与数值滚动触感 | [UiTimeline](runtime/UiTimeline.cs)、[UiPanelTransition](runtime/UiPanelTransition.cs)、[SurfaceMotion](runtime/SurfaceMotion.cs)、[UiJuice](runtime/UiJuice.cs)、[UiMotion](runtime/UiMotion.cs) |
@@ -75,6 +75,31 @@ tilt.RequestCapture(3);
 // 指针悬停时传入 [0, 1] 归一化坐标，指针触及处视觉压下并投射透视阴影
 tilt.SetTiltTarget(active: true, normPointer: new Vector2(0.25f, 0.30f));
 ```
+
+### 4. 组合手牌与 5∶7 卡面
+
+[UiCardHand](runtime/UiCardHand.cs) 扩展 [UiHandFan](runtime/UiHandFan.cs)，将增量发牌、拖拽预览、倾斜和惯性运动组合成可直接绑定数据的手牌。每个 [UiHandCard](runtime/UiHandCard.cs) 持有独立卡面、可翻转的正面层和可选标记。仅使用排布或已有专用卡牌控件时，可继续使用底层的 `UiHandFan`。
+
+```csharp
+var hand = new UiCardHand();
+AddChild(hand);
+hand.DisplayFace = (face, id) =>
+{
+    if (!face.BeginFace(id.ToString())) return;
+    face.PaperFrame(null, Colors.SteelBlue, Colors.Black, Colors.Gold, false);
+    face.AddTitlePlate(UiCardFace.Finish.Matte, Colors.White, Colors.Gray,
+        Colors.White, Colors.Black, false);
+    face.TitleText($"Card {id}", new(24, 8, 310, 50), 22, Colors.Black, false);
+    face.RulesBody("[b]Example[/b]");
+};
+hand.ShowCards([10, 11], true);
+hand.SetInteraction(true, true, true);
+hand.CardClicked = id => GD.Print(id);
+```
+
+- [UiCardFace](runtime/UiCardFace.cs) 在 360×504 画布中组合插画、标题条、徽章、正文和印刷叠层。`BeginFace` 根据宿主提供的键跳过重复绘制，键应包含会影响外观的全部数据。通过 [UiCardStyle](runtime/UiCardStyle.cs) 传入字体、颜色等主题，插画传入 `Texture2D`。可独立使用 [UiRoundedFrame](runtime/UiRoundedFrame.cs) 绘制各边线宽不同的圆角边框。
+- `ShowCards` 按唯一 ID 同步手牌。`ChangeCards(ids, destination, played, redraw)` 在离手演出后补牌，未出牌传 `-1`，整手重抽传 `redraw: true`。`CreateCardBack` 返回挂在手牌项上的背面控件。外部时间轴可配合 `GetTransitionClock` 提供同步的秒数。`GetCard(id).SetMarker` 按需创建随卡面倾斜的标记。
+- GDScript 使用 `BindFaces(Callable(self, "make_face"), Callable(self, "paint_face"))` 绑定无参数工厂和 `(face, id)` 绘制函数。工厂每次返回一个全新的 `UiCardFace`，`ShowCards` 接受 `PackedInt64Array` 和是否演出首发的布尔值。点击监听 `CardPressed` 信号。
 
 ---
 

@@ -8,7 +8,7 @@ A general-purpose UI control, interactive card motion, and American-comic / TCG 
 
 | Module | Capabilities | Key Components |
 |---|---|---|
-| Cards & Interactive Containers | Arc-fan hand dock & aiming, animated grid tiles, true-perspective 3D tilt-on-hover, tearable booster pouch, holographic foil & misprint glitch | [UiHandFan](runtime/UiHandFan.cs), [UiCardMotionTile](runtime/UiCardMotionTile.cs), [UiCardTilt3D](runtime/UiCardTilt3D.cs), [UiPackPouch](runtime/UiPackPouch.cs), [UiCardFx](runtime/UiCardFx.cs) |
+| Cards & Interactive Containers | Arc-fan hand dock & aiming, animated grid tiles, true-perspective 3D tilt-on-hover, tearable booster pouch, holographic foil & misprint glitch | [UiCardHand](runtime/UiCardHand.cs), [UiCardFace](runtime/UiCardFace.cs), [UiHandFan](runtime/UiHandFan.cs), [UiCardMotionTile](runtime/UiCardMotionTile.cs), [UiCardTilt3D](runtime/UiCardTilt3D.cs), [UiPackPouch](runtime/UiPackPouch.cs), [UiCardFx](runtime/UiCardFx.cs) |
 | Comic Controls & Panels | Skew/starburst/cut/blade vector buttons, comic frames & speech bubbles, halftone panels, cel energy bars, magma fracture panels | [UiComicButton](runtime/UiComicButton.cs), [UiComicFrame](runtime/UiComicFrame.cs), [UiComicPanel](runtime/UiComicPanel.cs), [UiEnergyBar](runtime/UiEnergyBar.cs), [UiFracturePanel](runtime/UiFracturePanel.cs) |
 | Guidance, Hover & Highlights | Multi-cutout spotlight guide, safe-zone hover inspector & details, SDF outline glow, curved/ribbon arrows, drop surface | [UiSpotlightGuide](runtime/UiSpotlightGuide.cs), [HoverInspector](runtime/HoverInspector.cs), [HoverDetails](runtime/HoverDetails.cs), [UiHighlight](runtime/UiHighlight.cs), [UiArrow](runtime/UiArrow.cs) |
 | Timelines & Tactile Motion | Explicit-clock transition scheduler with effect budgets, interruptible panel transitions, inertial float/drag motion, juice & tween helpers | [UiTimeline](runtime/UiTimeline.cs), [UiPanelTransition](runtime/UiPanelTransition.cs), [SurfaceMotion](runtime/SurfaceMotion.cs), [UiJuice](runtime/UiJuice.cs), [UiMotion](runtime/UiMotion.cs) |
@@ -75,6 +75,31 @@ tilt.RequestCapture(3);
 // Pass normalized [0, 1] pointer coordinates so the hovered edge tilts downward with depth shadow
 tilt.SetTiltTarget(active: true, normPointer: new Vector2(0.25f, 0.30f));
 ```
+
+### 4. A ready-to-bind hand and 5:7 portrait cards
+
+[UiCardHand](runtime/UiCardHand.cs) extends [UiHandFan](runtime/UiHandFan.cs) with incremental dealing, drag previews, tilt and surface motion. Each [UiHandCard](runtime/UiHandCard.cs) owns a face, a front layer for flips and an optional marker. Use `UiHandFan` directly if you already have a custom item control.
+
+```csharp
+var hand = new UiCardHand();
+AddChild(hand);
+hand.DisplayFace = (face, id) =>
+{
+    if (!face.BeginFace(id.ToString())) return;
+    face.PaperFrame(null, Colors.SteelBlue, Colors.Black, Colors.Gold, false);
+    face.AddTitlePlate(UiCardFace.Finish.Matte, Colors.White, Colors.Gray,
+        Colors.White, Colors.Black, false);
+    face.TitleText($"Card {id}", new(24, 8, 310, 50), 22, Colors.Black, false);
+    face.RulesBody("[b]Example[/b]");
+};
+hand.ShowCards([10, 11], true);
+hand.SetInteraction(true, true, true);
+hand.CardClicked = id => GD.Print(id);
+```
+
+- [UiCardFace](runtime/UiCardFace.cs) lays out art, a title plate, badges, rules text and print overlays on a 360×504 canvas. `BeginFace` skips unchanged render keys. Include all visual inputs in the key. Pass fonts and colors through [UiCardStyle](runtime/UiCardStyle.cs) and art as a `Texture2D`. [UiRoundedFrame](runtime/UiRoundedFrame.cs) also works independently with per-edge border widths.
+- `ShowCards` synchronizes unique IDs. `ChangeCards(ids, destination, played, redraw)` waits for outgoing cards before dealing. Use `-1` for no played card and `redraw: true` for a full redraw. `CreateCardBack` returns a back attached to the hand item. An external timeline can supply synchronized seconds through `GetTransitionClock`. `GetCard(id).SetMarker` mounts a marker that tilts with the face.
+- In GDScript, call `BindFaces(Callable(self, "make_face"), Callable(self, "paint_face"))` with a zero-argument factory returning a new `UiCardFace` each time and a `(face, id)` renderer. `ShowCards` takes a `PackedInt64Array` and an initial-deal flag. Connect the `CardPressed` signal for clicks.
 
 ---
 

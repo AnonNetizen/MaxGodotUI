@@ -120,7 +120,7 @@ public partial class UiHandFan : Control
     public Func<long, bool>? RequiresTarget { get; set; }
     public Func<long, bool>? PointerHasLegalTarget { get; set; }
 
-    private int DetailTier => Math.Clamp(GetDetail?.Invoke() ?? 2, 0, 2);
+    protected internal int DetailTier => Math.Clamp(GetDetail?.Invoke() ?? 2, 0, 2);
     private bool IsAiming(long id) => selected == id && RequiresTarget?.Invoke(id) == true;
     private Control SurfaceOf(Control card) => GetVisualSurface?.Invoke(card) ?? card;
     private Control FrontOf(Control card) => GetFrontLayer?.Invoke(card) ?? SurfaceOf(card);
@@ -804,6 +804,8 @@ public partial class UiHandFan : Control
         }
     }
 
+    protected const double PlayedSeconds = .26;
+
     public void AnimatePlayed(long id)
     {
         if (!items.TryGetValue(id, out var card) || !departing.Add(id)) return;
@@ -830,7 +832,7 @@ public partial class UiHandFan : Control
         tween.TweenProperty(card, "position", card.Position + new Vector2(0, -86), Duration(.25));
         tween.TweenProperty(card, "scale", new Vector2(1.10f, 1.10f), Duration(.12));
         tween.TweenProperty(card, "rotation", card.Rotation + Mathf.DegToRad(-6f), Duration(.22));
-        tween.TweenProperty(card, "modulate:a", 0f, Duration(.26));
+        tween.TweenProperty(card, "modulate:a", 0f, Duration(PlayedSeconds));
         movements[id] = tween;
     }
 
