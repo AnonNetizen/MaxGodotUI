@@ -206,6 +206,10 @@ tilt.SetTiltTarget(active: true, normPointer: new Vector2(0.25f, 0.30f));
 - **GDScript 互操作说明**：公开属性、`Callable` 与信号均对 GDScript 开放；注意 C# 可选参数不会自动转为 GDScript 默认参数，GDScript 调用时请补齐完整参数（空回调用 `Callable()`，空对象用 `null`），且回调请传 `Callable(self, "method_name")`（受 Godot `.NET` Issue #97358 限制，GDScript 匿名函数或 `.bind()` 不可跨 C# 托管 `Callable` 往返）。
 - **职责边界**：本插件不认识卡牌、战斗、商店、奖励或游戏流程，也不提供存档、本地化字典、主题色板或美术／音频资产；这些内容完全由宿主工程传入。
 
+## 表单控件
+
+[UiForms](runtime/UiForms.cs) 提供 C# 方法 `LabeledRow`、`IntSpin`、`DoubleSpin`、`EnumDropdown`、`ActionButton` 和 `ClearChildren`。`TexturePicker` 接收资源目录、过滤条件、预览尺寸与按钮文案。`Message` 传入确认回调时显示确认框。用 `Matches` 过滤文本，再将源索引、稳定标识和显示文案组成的行传给 `Populate` 重建 ItemList。返回保留的选中标识、首个可用标识或 null。数据、校验与操作由宿主提供。
+
 ## 许可
 
 采用 [MIT License](LICENSE)。随源码请保留 Godot 自动生成的 `.cs.uid` 与 `.gdshader.uid` 文件。

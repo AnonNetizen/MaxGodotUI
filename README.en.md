@@ -206,6 +206,10 @@ All shaders target the GL Compatibility `canvas_item` path with zero screen-read
 - **GDScript Interop Notes**: All runtime classes are exposed as `[GlobalClass]` Godot objects. Remember C# optional parameters do not become GDScript default parameters — pass all arguments explicitly in GDScript (`Callable()` for empty callbacks, `null` for empty nodes). Also pass `Callable(self, "method_name")` rather than GDScript lambdas or `.bind()` due to Godot `.NET` issue #97358.
 - **Strict Scope**: `MaxGodotUI` intentionally knows nothing about cards, combat, shops, saves, audio, or bundled palettes/assets.
 
+## Form controls
+
+[UiForms](runtime/UiForms.cs) offers C# helpers for `LabeledRow`, `IntSpin`, `DoubleSpin`, `EnumDropdown`, `ActionButton` and `ClearChildren`. `TexturePicker` accepts the resource directory, filters, preview size and labels. Pass an optional confirmation callback to `Message` to show a confirmation dialog. Use `Matches` to filter text and `Populate` to rebuild an ItemList from (source index, stable key, label) rows. It returns the retained key, the first available key, or null. The host supplies data, validation and actions.
+
 ## License
 
 Released under the [MIT License](LICENSE). Keep Godot-generated `.cs.uid` and `.gdshader.uid` metadata files alongside source files.
