@@ -1,0 +1,72 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace MaxGodotUI;
+
+/// <summary>One set of projected, depth-limited ellipses shared by a viewport's occluders.</summary>
+[GlobalClass]
+public partial class UiOcclusionMask3D : RefCounted
+{
+    private readonly List<ShaderMaterial> materials = new();
+    private readonly ImageTexture texture = new();
+    private byte[] pixels = new byte[8 * RowBytes];
+    private const int RowBytes = 8 * sizeof(float);
+    private int count, uploaded = -1;
+
+    public void Bind(ShaderMaterial material, float minWorldY)
+    {
+        if (!materials.Contains(material)) materials.Add(material);
+        material.SetShaderParameter("occlusion_base", minWorldY);
+        material.SetShaderParameter("occlusion_count", Math.Max(0, uploaded));
+        if (texture.GetWidth() > 0) material.SetShaderParameter("occlusion_regions", texture);
+    }
+
+    public void Clear() => count = 0;
+
+    public void Release()
+    {
+        foreach (var m in materials)
+        {
+            if (!IsInstanceValid(m)) continue;
+            m.SetShaderParameter("occlusion_count", 0);
+            m.SetShaderParameter("occlusion_regions", default);
+        }
+        materials.Clear();
+        texture.Dispose();
+    }
+
+    // Center and radii are in viewport pixels. Depth is positive along the camera's forward axis.
+    public void AddEllipse(Vector2 center, Vector2 radii, float depth, float strength, float feather)
+    {
+        if (depth <= 0 || strength <= 0 || radii.X <= 0 || radii.Y <= 0) return;
+        if (count == pixels.Length / RowBytes) Array.Resize(ref pixels, pixels.Length * 2);
+        var row = MemoryMarshal.Cast<byte, float>(pixels.AsSpan(count++ * RowBytes, RowBytes));
+        row[0] = center.X;
+        row[1] = center.Y;
+        row[2] = 1 / radii.X;
+        row[3] = 1 / radii.Y;
+        row[4] = depth;
+        row[5] = Math.Min(strength, 1);
+        row[6] = Math.Clamp(feather, .001f, 1);
+    }
+
+    public void Upload()
+    {
+        if (count > 0)
+        {
+            int height = pixels.Length / RowBytes;
+            using var data = Image.CreateFromData(2, height, false, Image.Format.Rgbaf, pixels);
+            if (texture.GetHeight() == height) texture.Update(data);
+            else
+            {
+                texture.SetImage(data);
+                foreach (var m in materials) m.SetShaderParameter("occlusion_regions", texture);
+            }
+        }
+        if (uploaded == count) return;
+        uploaded = count;
+        foreach (var m in materials) m.SetShaderParameter("occlusion_count", count);
+    }
+}

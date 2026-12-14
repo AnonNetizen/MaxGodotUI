@@ -15,7 +15,7 @@
 | 冲击演出与 2D/3D 特效 | 3D 十字能量光束与冲击波、弹道／斩击／星芒、爆发词、斜切横幅、速度线与边缘火焰光环 | [UiBeam3D](runtime/UiBeam3D.cs)、[UiProjectile](runtime/UiProjectile.cs)、[UiSlashArc](runtime/UiSlashArc.cs)、[UiComicCallout](runtime/UiComicCallout.cs)、[UiShowcaseAura](runtime/UiShowcaseAura.cs) |
 | 程序化背景与 2.5D 舞台 | 五类交叉淡化程序化背景、多层景深视差容器、图元漫画描边网点与单遍舞台氛围 | [ShaderBackground](runtime/ShaderBackground.cs)、[UiParallaxBackdrop](runtime/UiParallaxBackdrop.cs)、[UiRitualStage](runtime/UiRitualStage.cs)、[UiBackdropStage](runtime/UiBackdropStage.cs)、[UiSceneAtmosphere](runtime/UiSceneAtmosphere.cs) |
 | 基础控件与无锯齿绘图 | 主题与控件构造、文本刷新绑定、无 MSAA 像素级抗锯齿多边形绘制、引用计数网点贴图 | [UiControls](runtime/UiControls.cs)、[UiStyles](runtime/UiStyles.cs)、[UiTextBinding](runtime/UiTextBinding.cs)、[UiVector](runtime/UiVector.cs)、[UiHalftone](runtime/UiHalftone.cs) |
-| 着色器库（42 个文件） | 覆盖背景、氛围、3D 桌面／卡袋／卡套、美漫面板／光环、高光／聚光遮罩的 Compatibility shader | [UiShaders](runtime/UiShaders.cs) 与 `shaders/` 目录 |
+| 着色器库（45 个文件） | 覆盖背景、氛围、3D 表面与遮挡、卡袋／卡套、美漫面板／光环、高光／聚光遮罩的 Compatibility shader | [UiShaders](runtime/UiShaders.cs) 与 `shaders/` 目录 |
 
 ## 安装与环境
 
@@ -189,7 +189,7 @@ hand.CardClicked = id => GD.Print(id);
 | | [scene_atmosphere](shaders/scene_atmosphere.gdshader) | 体积光锥、确定性微尘与网点暗角 |
 | | [comic_ritual_stage](shaders/comic_ritual_stage.gdshader) | 旋转星盘、硬边光束与底角云影舞台 |
 | | [comic_backdrop_fx](shaders/comic_backdrop_fx.gdshader) | 漫画背景微视差、扫光束与微粒 |
-| **卡牌、卡包与 3D 表面（13）** | [card_surface](shaders/card_surface.gdshader) | 2D 卡面扫光、全息、揭示与斜切溶解 |
+| **卡牌、卡包与 3D 表面（16）** | [card_surface](shaders/card_surface.gdshader) | 2D 卡面扫光、全息、揭示与斜切溶解 |
 | | [card_tilt_3d](shaders/card_tilt_3d.gdshader) | 2D 卡面真透视 3D 按压倾斜与阴影 |
 | | [holo_foil_2d](shaders/holo_foil_2d.gdshader) | 2D 棱镜斜向全息闪卡叠加层 |
 | | [glitch_shift_2d](shaders/glitch_shift_2d.gdshader) | 2D 错版扫描线偏移与 RGB 色差撕裂 |
@@ -202,6 +202,9 @@ hand.CardClicked = id => GD.Print(id);
 | | [table_wood_3d](shaders/table_wood_3d.gdshader) | 3D 牌桌镶木纹与金属嵌线边框 |
 | | [table_floor_3d](shaders/table_floor_3d.gdshader) | 3D 场景地面渐变与径向灯光氛围 |
 | | [energy_surface_3d](shaders/energy_surface_3d.gdshader) | 世界坐标连续的受光实体表面，带流动光带及可选交点 |
+| | [occlusion_3d](shaders/occlusion_3d.gdshaderinc) | 多目标屏幕遮罩与深度比较 |
+| | [masked_surface_3d](shaders/masked_surface_3d.gdshader) | 支持遮挡淡化的受光顶点色表面，可选贴图和自发光 |
+| | [masked_overlay_3d](shaders/masked_overlay_3d.gdshader) | 同一遮罩下的半透明双面顶点色表面 |
 | **美漫控件与特效（14）** | [comic_panel](shaders/comic_panel.gdshader) | 黑墨倒角面板、硬阴影、网点与扫光 |
 | | [comic_layer](shaders/comic_layer.gdshader) | 2.5D 视差图层的 45° 网点与外轮廓墨线 |
 | | [comic_logo_sheen](shaders/comic_logo_sheen.gdshader) | Alpha 轮廓内裁切金属扫光横纹 |
@@ -231,6 +234,14 @@ hand.CardClicked = id => GD.Print(id);
 - `base_color` 与 `wash_color` 控制色块，`flow_color` 与 `core_color` 控制光带，`intensity` 调整亮度。
 - 在 XZ 平面用非零 `direction` 指定流向。`speed` 按世界单位每秒计，`scale_world` 调整纹理大小。相邻材质使用相同参数与显式秒数 `clock`。`detail = 2` 流动，其余档静止。
 - `point_spacing` 默认 0，正值在水平面显示抗锯齿交点。交点相对世界原点偏移半个间距。`point_color` 的透明度控制可见度。
+
+### 局部遮挡淡化
+
+每个视口创建一个 [UiOcclusionMask3D](runtime/UiOcclusionMask3D.cs)。用 `Bind(material, minWorldY)` 绑定上述三种材质，低于指定世界高度的部分保留。默认不绑定时表面完整。
+
+目标或相机变化时调用 `Clear()`，逐个调用 `AddEllipse(center, radii, depth, strength, feather)`，最后 `Upload()`。中心和半径使用视口左上为原点的像素坐标，深度取相机局部坐标的负 Z。强度和羽化宽度为 0～1，羽化按半径计。宿主决定目标和时间。仅比各目标靠近相机的片元参与淡化，重叠时取最大覆盖。清空后仍需上传。
+
+视口退出时调用 `Release()`，解除材质绑定并释放参数纹理。
 
 ## 设计约定与跨语言调用
 

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_toon, specular_disabled, cull_back;
+#include "occlusion_3d.gdshaderinc"
 
 // Opaque, lit material. Adjacent meshes share the field even across hard normals.
 uniform vec4 base_color : source_color = vec4(0.08, 0.12, 0.32, 1.0);
@@ -73,4 +74,5 @@ void fragment() {
 	ALBEDO = ink * COLOR.rgb;
 	EMISSION = energy * intensity * COLOR.rgb;
 	ROUGHNESS = 0.9;
+	if (!IN_SHADOW_PASS && occlusion_count > 0 && occlusion_skip(SCREEN_UV * VIEWPORT_SIZE, -VERTEX.z, world.y)) discard;
 }

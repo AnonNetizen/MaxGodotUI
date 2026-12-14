@@ -15,7 +15,7 @@ A general-purpose UI control, interactive card motion, and American-comic / TCG 
 | Impact & 2D/3D VFX | Crossed 3D beams & shockwave rings, projectiles, crescent slashes, starburst callouts, diagonal banners, speedlines & aura flames | [UiBeam3D](runtime/UiBeam3D.cs), [UiProjectile](runtime/UiProjectile.cs), [UiSlashArc](runtime/UiSlashArc.cs), [UiComicCallout](runtime/UiComicCallout.cs), [UiShowcaseAura](runtime/UiShowcaseAura.cs) |
 | Procedural Backdrops & Stages | Five crossfading procedural backgrounds, 2.5D multi-depth parallax stages, comic print layer styling & atmospheric lighting | [ShaderBackground](runtime/ShaderBackground.cs), [UiParallaxBackdrop](runtime/UiParallaxBackdrop.cs), [UiRitualStage](runtime/UiRitualStage.cs), [UiBackdropStage](runtime/UiBackdropStage.cs), [UiSceneAtmosphere](runtime/UiSceneAtmosphere.cs) |
 | Base UI, AA Vectors & Helpers | Control factories, theme builders, reactive text binding, anti-aliased polygons without 2D MSAA, shared halftone textures | [UiControls](runtime/UiControls.cs), [UiStyles](runtime/UiStyles.cs), [UiTextBinding](runtime/UiTextBinding.cs), [UiVector](runtime/UiVector.cs), [UiHalftone](runtime/UiHalftone.cs) |
-| Shader Library (42 files) | GL Compatibility shaders covering backdrops, 3D tabletop/cards/sleeves, comic panels/auras, highlights & spotlight masks | [UiShaders](runtime/UiShaders.cs) & `shaders/` |
+| Shader Library (45 files) | GL Compatibility shaders covering backdrops, 3D surfaces and occlusion, cards/sleeves, comic panels/auras, highlights & spotlight masks | [UiShaders](runtime/UiShaders.cs) & `shaders/` |
 
 ## Installation & Requirements
 
@@ -189,7 +189,7 @@ All shaders target the GL Compatibility rendering path with zero screen-reading 
 | | [scene_atmosphere](shaders/scene_atmosphere.gdshader) | Volumetric light shaft, motes, halftones & vignette |
 | | [comic_ritual_stage](shaders/comic_ritual_stage.gdshader) | Astrolabe star-gate, hard cel beams & corner clouds |
 | | [comic_backdrop_fx](shaders/comic_backdrop_fx.gdshader) | Comic backdrop parallax, light sweeps & embers |
-| **Cards, Packs & 3D Surfaces (13)** | [card_surface](shaders/card_surface.gdshader) | 2D card sweep sheen, foil, reveal & diagonal dissolve |
+| **Cards, Packs & 3D Surfaces (16)** | [card_surface](shaders/card_surface.gdshader) | 2D card sweep sheen, foil, reveal & diagonal dissolve |
 | | [card_tilt_3d](shaders/card_tilt_3d.gdshader) | True perspective ray-plane 3D press-down card tilt |
 | | [holo_foil_2d](shaders/holo_foil_2d.gdshader) | Diagonal rainbow foil reflection overlay for 2D cards |
 | | [glitch_shift_2d](shaders/glitch_shift_2d.gdshader) | Scanline slice shifts & RGB chromatic misprint |
@@ -202,6 +202,9 @@ All shaders target the GL Compatibility rendering path with zero screen-reading 
 | | [table_wood_3d](shaders/table_wood_3d.gdshader) | 3D table frame woodgrain & metallic inlay lines |
 | | [table_floor_3d](shaders/table_floor_3d.gdshader) | Radial floor vignette beneath the 3D table |
 | | [energy_surface_3d](shaders/energy_surface_3d.gdshader) | Lit solid surface with continuous world-space light ribbons and optional dots |
+| | [occlusion_3d](shaders/occlusion_3d.gdshaderinc) | Shared depth-limited screen masks |
+| | [masked_surface_3d](shaders/masked_surface_3d.gdshader) | Masked lit vertex colors with optional albedo texture and self lighting |
+| | [masked_overlay_3d](shaders/masked_overlay_3d.gdshader) | Masked translucent two-sided vertex colors |
 | **Comic Controls & VFX (14)** | [comic_panel](shaders/comic_panel.gdshader) | Inked chamfered panel, hard shadow, halftones & sheen |
 | | [comic_layer](shaders/comic_layer.gdshader) | Per-layer 45° halftone dots, outline ink & grading |
 | | [comic_logo_sheen](shaders/comic_logo_sheen.gdshader) | Alpha-masked metallic sweep highlights |
@@ -231,6 +234,14 @@ Use `UiShaders.Material("energy_surface_3d")` as the `MaterialOverride` on neigh
 - Set `base_color` and `wash_color` for the facets, `flow_color` and `core_color` for ribbons, and `intensity` for brightness.
 - Supply a nonzero XZ `direction`, `speed` in world units per second and `scale_world` for pattern size. Match these parameters and the explicit `clock` in seconds across materials. Only `detail = 2` animates.
 - `point_spacing` defaults to 0. A positive value adds antialiased dots on horizontal surfaces offset by half the spacing from the world origin. Set opacity with `point_color` alpha.
+
+### Local occlusion fading
+
+Create one [UiOcclusionMask3D](runtime/UiOcclusionMask3D.cs) per viewport. Call `Bind(material, minWorldY)` on each of the three compatible materials above. The base below that world height stays solid. Unbound materials retain their normal appearance.
+
+When the camera or targets change, call `Clear()`, then `AddEllipse(center, radii, depth, strength, feather)` for each target and finish with `Upload()`. Supply center and radii in viewport pixels from the top left and use negative camera-local Z for depth. Strength and feather are fractions from 0 to 1, with feather relative to the radius. The host owns selection and timing. Only foreground fragments fade, taking the strongest eligible region at each pixel. Upload after clearing as well.
+
+Call `Release()` when the viewport exits to detach the materials and free the parameter texture.
 
 ## Design Conventions & Interop
 
