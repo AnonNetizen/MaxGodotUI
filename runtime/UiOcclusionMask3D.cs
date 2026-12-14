@@ -14,16 +14,20 @@ public partial class UiOcclusionMask3D : RefCounted
     private byte[] pixels = new byte[8 * RowBytes];
     private const int RowBytes = 8 * sizeof(float);
     private int count, uploaded = -1;
+    private Rect2 coverage, uploadedCoverage;
 
     public void Bind(ShaderMaterial material, float minWorldY)
     {
         if (!materials.Contains(material)) materials.Add(material);
         material.SetShaderParameter("occlusion_base", minWorldY);
         material.SetShaderParameter("occlusion_count", Math.Max(0, uploaded));
+        material.SetShaderParameter("occlusion_bounds", Bounds(uploadedCoverage));
         if (texture.GetWidth() > 0) material.SetShaderParameter("occlusion_regions", texture);
     }
 
     public void Clear() => count = 0;
+
+    private static Vector4 Bounds(Rect2 r) => new(r.Position.X, r.Position.Y, r.End.X, r.End.Y);
 
     public void Release()
     {
@@ -41,6 +45,8 @@ public partial class UiOcclusionMask3D : RefCounted
     public void AddEllipse(Vector2 center, Vector2 radii, float depth, float strength, float feather)
     {
         if (depth <= 0 || strength <= 0 || radii.X <= 0 || radii.Y <= 0) return;
+        var area = new Rect2(center - radii, radii * 2);
+        coverage = count == 0 ? area : coverage.Merge(area);
         if (count == pixels.Length / RowBytes) Array.Resize(ref pixels, pixels.Length * 2);
         var row = MemoryMarshal.Cast<byte, float>(pixels.AsSpan(count++ * RowBytes, RowBytes));
         row[0] = center.X;
@@ -56,6 +62,12 @@ public partial class UiOcclusionMask3D : RefCounted
     {
         if (count > 0)
         {
+            if (coverage != uploadedCoverage)
+            {
+                uploadedCoverage = coverage;
+                var bounds = Bounds(coverage);
+                foreach (var m in materials) m.SetShaderParameter("occlusion_bounds", bounds);
+            }
             int height = pixels.Length / RowBytes;
             using var data = Image.CreateFromData(2, height, false, Image.Format.Rgbaf, pixels);
             if (texture.GetHeight() == height) texture.Update(data);
