@@ -15,7 +15,7 @@
 | 冲击演出与 2D/3D 特效 | 3D 十字能量光束与冲击波、弹道／斩击／星芒、爆发词、斜切横幅、速度线与边缘火焰光环 | [UiBeam3D](runtime/UiBeam3D.cs)、[UiProjectile](runtime/UiProjectile.cs)、[UiSlashArc](runtime/UiSlashArc.cs)、[UiComicCallout](runtime/UiComicCallout.cs)、[UiShowcaseAura](runtime/UiShowcaseAura.cs) |
 | 程序化背景与 2.5D 舞台 | 五类交叉淡化程序化背景、多层景深视差容器、图元漫画描边网点与单遍舞台氛围 | [ShaderBackground](runtime/ShaderBackground.cs)、[UiParallaxBackdrop](runtime/UiParallaxBackdrop.cs)、[UiRitualStage](runtime/UiRitualStage.cs)、[UiBackdropStage](runtime/UiBackdropStage.cs)、[UiSceneAtmosphere](runtime/UiSceneAtmosphere.cs) |
 | 基础控件与无锯齿绘图 | 主题与控件构造、文本刷新绑定、无 MSAA 像素级抗锯齿多边形绘制、引用计数网点贴图 | [UiControls](runtime/UiControls.cs)、[UiStyles](runtime/UiStyles.cs)、[UiTextBinding](runtime/UiTextBinding.cs)、[UiVector](runtime/UiVector.cs)、[UiHalftone](runtime/UiHalftone.cs) |
-| 着色器库（47 个文件） | 覆盖背景、氛围、3D 表面与遮挡、卡袋／卡套、美漫面板／光环、高光／聚光遮罩的 Compatibility shader | [UiShaders](runtime/UiShaders.cs) 与 `shaders/` 目录 |
+| 着色器库（48 个文件） | 覆盖背景、氛围、3D 表面与遮挡、卡袋／卡套、美漫面板／光环、高光／聚光遮罩的 Compatibility shader | [UiShaders](runtime/UiShaders.cs) 与 `shaders/` 目录 |
 
 ## 安装与环境
 
@@ -189,7 +189,7 @@ hand.CardClicked = id => GD.Print(id);
 | | [scene_atmosphere](shaders/scene_atmosphere.gdshader) | 体积光锥、确定性微尘与网点暗角 |
 | | [comic_ritual_stage](shaders/comic_ritual_stage.gdshader) | 旋转星盘、硬边光束与底角云影舞台 |
 | | [comic_backdrop_fx](shaders/comic_backdrop_fx.gdshader) | 漫画背景微视差、扫光束与微粒 |
-| **卡牌、卡包与 3D 表面（18）** | [card_surface](shaders/card_surface.gdshader) | 2D 卡面扫光、全息、揭示与斜切溶解 |
+| **卡牌、卡包与 3D 表面（19）** | [card_surface](shaders/card_surface.gdshader) | 2D 卡面扫光、全息、揭示与斜切溶解 |
 | | [card_tilt_3d](shaders/card_tilt_3d.gdshader) | 2D 卡面真透视 3D 按压倾斜与阴影 |
 | | [holo_foil_2d](shaders/holo_foil_2d.gdshader) | 2D 棱镜斜向全息闪卡叠加层 |
 | | [glitch_shift_2d](shaders/glitch_shift_2d.gdshader) | 2D 错版扫描线偏移与 RGB 色差撕裂 |
@@ -203,6 +203,7 @@ hand.CardClicked = id => GD.Print(id);
 | | [table_floor_3d](shaders/table_floor_3d.gdshader) | 3D 场景地面渐变与径向灯光氛围 |
 | | [energy_surface_3d](shaders/energy_surface_3d.gdshader) | 世界坐标连续的受光实体表面，带流动光带及可选交点 |
 | | [solid_energy_surface_3d](shaders/solid_energy_surface_3d.gdshader) | 同一流光的全不透明版本，省去逐片元丢弃判断 |
+| | [faceted_energy_surface_3d](shaders/faceted_energy_surface_3d.gdshader) | 随模型运动的流光，每个面可独立调节呼吸周期和相位 |
 | | [energy_common_3d](shaders/energy_common_3d.gdshaderinc) | 共用的光带与色彩计算 |
 | | [occlusion_3d](shaders/occlusion_3d.gdshaderinc) | 多目标屏幕遮罩与深度比较 |
 | | [masked_surface_3d](shaders/masked_surface_3d.gdshader) | 支持遮挡淡化的受光顶点色表面，可选贴图和自发光 |
@@ -236,6 +237,8 @@ hand.CardClicked = id => GD.Print(id);
 - `base_color` 与 `wash_color` 控制色块，`flow_color` 与 `core_color` 控制光带，`intensity` 调整亮度。
 - 在 XZ 平面用非零 `direction` 指定流向。`speed` 按世界单位每秒计，`scale_world` 调整纹理大小。相邻材质使用相同参数与显式秒数 `clock`。`detail = 2` 流动，其余档静止。
 - `point_spacing` 默认 0，正值在水平面显示抗锯齿交点。交点相对世界原点偏移半个间距。`point_color` 的透明度控制可见度。
+
+移动模型用 `UiShaders.Material("faceted_energy_surface_3d")`。流光改在局部坐标采样，速度和图案大小以模型单位计。为每个面分开顶点，在该面各顶点写入相同的 `UV2`。X 是相位（以一整轮为 1），Y 是周期秒数（非正时取 4）。`pulse_strength` 控制明暗振幅，设为 0 可单独关闭呼吸。`rim_color` 的透明度控制边光强度，`rim_power` 越大，边光越窄。`detail` 低于 2 时流光和呼吸都静止。
 
 ### 局部遮挡淡化
 

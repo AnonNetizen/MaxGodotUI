@@ -15,7 +15,7 @@ A general-purpose UI control, interactive card motion, and American-comic / TCG 
 | Impact & 2D/3D VFX | Crossed 3D beams & shockwave rings, projectiles, crescent slashes, starburst callouts, diagonal banners, speedlines & aura flames | [UiBeam3D](runtime/UiBeam3D.cs), [UiProjectile](runtime/UiProjectile.cs), [UiSlashArc](runtime/UiSlashArc.cs), [UiComicCallout](runtime/UiComicCallout.cs), [UiShowcaseAura](runtime/UiShowcaseAura.cs) |
 | Procedural Backdrops & Stages | Five crossfading procedural backgrounds, 2.5D multi-depth parallax stages, comic print layer styling & atmospheric lighting | [ShaderBackground](runtime/ShaderBackground.cs), [UiParallaxBackdrop](runtime/UiParallaxBackdrop.cs), [UiRitualStage](runtime/UiRitualStage.cs), [UiBackdropStage](runtime/UiBackdropStage.cs), [UiSceneAtmosphere](runtime/UiSceneAtmosphere.cs) |
 | Base UI, AA Vectors & Helpers | Control factories, theme builders, reactive text binding, anti-aliased polygons without 2D MSAA, shared halftone textures | [UiControls](runtime/UiControls.cs), [UiStyles](runtime/UiStyles.cs), [UiTextBinding](runtime/UiTextBinding.cs), [UiVector](runtime/UiVector.cs), [UiHalftone](runtime/UiHalftone.cs) |
-| Shader Library (47 files) | GL Compatibility shaders covering backdrops, 3D surfaces and occlusion, cards/sleeves, comic panels/auras, highlights & spotlight masks | [UiShaders](runtime/UiShaders.cs) & `shaders/` |
+| Shader Library (48 files) | GL Compatibility shaders covering backdrops, 3D surfaces and occlusion, cards/sleeves, comic panels/auras, highlights & spotlight masks | [UiShaders](runtime/UiShaders.cs) & `shaders/` |
 
 ## Installation & Requirements
 
@@ -189,7 +189,7 @@ All shaders target the GL Compatibility rendering path with zero screen-reading 
 | | [scene_atmosphere](shaders/scene_atmosphere.gdshader) | Volumetric light shaft, motes, halftones & vignette |
 | | [comic_ritual_stage](shaders/comic_ritual_stage.gdshader) | Astrolabe star-gate, hard cel beams & corner clouds |
 | | [comic_backdrop_fx](shaders/comic_backdrop_fx.gdshader) | Comic backdrop parallax, light sweeps & embers |
-| **Cards, Packs & 3D Surfaces (18)** | [card_surface](shaders/card_surface.gdshader) | 2D card sweep sheen, foil, reveal & diagonal dissolve |
+| **Cards, Packs & 3D Surfaces (19)** | [card_surface](shaders/card_surface.gdshader) | 2D card sweep sheen, foil, reveal & diagonal dissolve |
 | | [card_tilt_3d](shaders/card_tilt_3d.gdshader) | True perspective ray-plane 3D press-down card tilt |
 | | [holo_foil_2d](shaders/holo_foil_2d.gdshader) | Diagonal rainbow foil reflection overlay for 2D cards |
 | | [glitch_shift_2d](shaders/glitch_shift_2d.gdshader) | Scanline slice shifts & RGB chromatic misprint |
@@ -203,6 +203,7 @@ All shaders target the GL Compatibility rendering path with zero screen-reading 
 | | [table_floor_3d](shaders/table_floor_3d.gdshader) | Radial floor vignette beneath the 3D table |
 | | [energy_surface_3d](shaders/energy_surface_3d.gdshader) | Lit solid surface with continuous world-space light ribbons and optional dots |
 | | [solid_energy_surface_3d](shaders/solid_energy_surface_3d.gdshader) | Always-opaque version of the same surface without fragment discard |
+| | [faceted_energy_surface_3d](shaders/faceted_energy_surface_3d.gdshader) | Object-space ribbons with per-face pulse phase and period |
 | | [energy_common_3d](shaders/energy_common_3d.gdshaderinc) | Shared light ribbon and color calculations |
 | | [occlusion_3d](shaders/occlusion_3d.gdshaderinc) | Shared depth-limited screen masks |
 | | [masked_surface_3d](shaders/masked_surface_3d.gdshader) | Masked lit vertex colors with optional albedo texture and self lighting |
@@ -236,6 +237,8 @@ Use `UiShaders.Material("energy_surface_3d")` as the `MaterialOverride` on neigh
 - Set `base_color` and `wash_color` for the facets, `flow_color` and `core_color` for ribbons, and `intensity` for brightness.
 - Supply a nonzero XZ `direction`, `speed` in world units per second and `scale_world` for pattern size. Match these parameters and the explicit `clock` in seconds across materials. Only `detail = 2` animates.
 - `point_spacing` defaults to 0. A positive value adds antialiased dots on horizontal surfaces offset by half the spacing from the world origin. Set opacity with `point_color` alpha.
+
+For moving meshes, use `UiShaders.Material("faceted_energy_surface_3d")`. Speed and scale use local units. Split vertices between faces and assign the same `UV2` to every corner of a face. X is the phase in cycles and Y is the period in seconds (4 if nonpositive). Set `pulse_strength` to zero for steady brightness. Rim strength uses `rim_color` alpha. Increase `rim_power` for a narrower rim. A `detail` level below 2 freezes ribbons and pulses.
 
 ### Local occlusion fading
 

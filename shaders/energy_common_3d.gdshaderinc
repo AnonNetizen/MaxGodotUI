@@ -1,4 +1,4 @@
-// Opaque, lit material. Adjacent meshes share the field even across hard normals.
+// The two static variants share a world-space field, even across hard normals.
 uniform vec4 base_color : source_color = vec4(0.08, 0.12, 0.32, 1.0);
 uniform vec4 wash_color : source_color = vec4(0.19, 0.38, 0.60, 1.0);
 uniform vec4 flow_color : source_color = vec4(0.05, 0.62, 0.96, 1.0);
@@ -11,10 +11,19 @@ uniform float clock = 0.0;
 uniform int detail = 2;
 uniform float point_spacing : hint_range(0.0, 10.0) = 0.0;
 uniform vec4 point_color : source_color = vec4(0.75, 0.92, 1.0, 0.35);
-varying vec3 world;
+varying vec3 sample_position;
+#ifdef ENERGY_FACETS
+uniform float pulse_strength : hint_range(0.0, 1.0) = 0.32;
+uniform vec4 rim_color : source_color = vec4(0.5, 0.8, 1.0, 0.0);
+uniform float rim_power : hint_range(0.5, 12.0) = 3.0;
+#endif
 
 void vertex() {
-	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef ENERGY_FACETS
+	sample_position = VERTEX;
+#else
+	sample_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#endif
 }
 
 float hash(vec2 p) {
@@ -32,8 +41,8 @@ float noise_at(vec2 p) {
 
 void fragment() {
 	vec2 axis = direction / max(length(direction), 0.0001);
-	vec2 p = vec2(dot(world.xz, axis),
-		dot(world.xz, vec2(-axis.y, axis.x)) - world.y * 1.45) / scale_world;
+	vec2 p = vec2(dot(sample_position.xz, axis),
+		dot(sample_position.xz, vec2(-axis.y, axis.x)) - sample_position.y * 1.45) / scale_world;
 	// Leave the large facets at rest. Only the light underneath them travels.
 	float facet = noise_at(p * vec2(0.6, 1.1));
 	float strokes = noise_at(p * vec2(1.7, 8.5) + 7.2);
@@ -62,15 +71,23 @@ void fragment() {
 		+ core_color.rgb * spark * (0.36 * trail + 0.51 * fine + 0.28 * gate * ribbon);
 	if (point_spacing > 0.0) {
 		// Differentiate the continuous coordinate, before wrapping it at grid lines.
-		vec2 cell = world.xz / point_spacing;
+		vec2 cell = sample_position.xz / point_spacing;
 		vec2 pixels = (fract(cell) - 0.5) / max(fwidth(cell), vec2(0.0001));
 		float coverage = 1.0 - smoothstep(0.85, 2.0, length(pixels));
 		ink = mix(ink, point_color.rgb, point_color.a * coverage);
 	}
 	ALBEDO = ink * COLOR.rgb;
 	EMISSION = energy * intensity * COLOR.rgb;
+#ifdef ENERGY_FACETS
+	// Duplicate a face's phase (cycles) and period (seconds) at its corners.
+	float period = UV2.y > 0.0 ? UV2.y : 4.0;
+	float pulse = detail == 2 ? pulse_strength * sin(TAU * (UV2.x + clock / period)) : 0.0;
+	float rim = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), rim_power);
+	ALBEDO *= 1.0 + pulse;
+	EMISSION = EMISSION * (1.0 + pulse) + rim_color.rgb * rim_color.a * rim;
+#endif
 	ROUGHNESS = 0.9;
 #ifdef ENERGY_OCCLUSION
-	if (!IN_SHADOW_PASS && occlusion_count > 0 && occlusion_skip(SCREEN_UV * VIEWPORT_SIZE, -VERTEX.z, world.y)) discard;
+	if (!IN_SHADOW_PASS && occlusion_count > 0 && occlusion_skip(SCREEN_UV * VIEWPORT_SIZE, -VERTEX.z, sample_position.y)) discard;
 #endif
 }
