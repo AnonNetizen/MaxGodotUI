@@ -12,6 +12,7 @@ public partial class UiOcclusionMask3D : RefCounted
     private readonly List<ShaderMaterial> materials = new();
     private readonly ImageTexture texture = new();
     private byte[] pixels = new byte[8 * RowBytes];
+    private byte[] uploadedPixels = Array.Empty<byte>();
     private const int RowBytes = 8 * sizeof(float);
     private int count, uploaded = -1;
     private Rect2 coverage, uploadedCoverage;
@@ -22,7 +23,11 @@ public partial class UiOcclusionMask3D : RefCounted
         material.SetShaderParameter("occlusion_base", minWorldY);
         material.SetShaderParameter("occlusion_count", Math.Max(0, uploaded));
         material.SetShaderParameter("occlusion_bounds", Bounds(uploadedCoverage));
-        if (texture.GetWidth() > 0) material.SetShaderParameter("occlusion_regions", texture);
+        if (texture.GetWidth() > 0)
+        {
+            using var sampler = Variant.From(texture);
+            material.SetShaderParameter("occlusion_regions", sampler);
+        }
     }
 
     public void Clear() => count = 0;
@@ -62,6 +67,11 @@ public partial class UiOcclusionMask3D : RefCounted
     {
         if (count > 0)
         {
+            // Pointer motion can re-submit the same ellipses without changing the view.
+            var rows = pixels.AsSpan(0, count * RowBytes);
+            if (uploaded == count && rows.SequenceEqual(uploadedPixels.AsSpan(0, rows.Length))) return;
+            if (uploadedPixels.Length < rows.Length) uploadedPixels = new byte[pixels.Length];
+            rows.CopyTo(uploadedPixels);
             if (coverage != uploadedCoverage)
             {
                 uploadedCoverage = coverage;
@@ -74,7 +84,9 @@ public partial class UiOcclusionMask3D : RefCounted
             else
             {
                 texture.SetImage(data);
-                foreach (var m in materials) m.SetShaderParameter("occlusion_regions", texture);
+                // Each temporary Variant holds a native texture reference until disposed.
+                using var sampler = Variant.From(texture);
+                foreach (var m in materials) m.SetShaderParameter("occlusion_regions", sampler);
             }
         }
         if (uploaded == count) return;
