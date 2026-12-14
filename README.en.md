@@ -129,7 +129,7 @@ hand.CardClicked = id => GD.Print(id);
 - [HoverInspector](runtime/HoverInspector.cs): Content-sized explanation column anchored within a host-defined safe canvas region, flipping horizontally when space runs low, clamping vertically, and scrolling tall lists automatically.
 - [HoverDetails](runtime/HoverDetails.cs): Lightweight `PanelContainer` popup positioning caller-built content near an anchor with 8px edge padding.
 - [UiHighlight](runtime/UiHighlight.cs) & [HighlightStyle](runtime/HighlightStyle.cs): Input-transparent `highlight_outline` SDF rim glow tracking source transforms across reparenting, with smooth transitions, corner brackets, flowing perimeter shimmer, and `Pulse` flash overrides.
-- [UiArrow](runtime/UiArrow.cs): Input-transparent directional arrow supporting curved/straight paths, transformed border-to-border `PointBetween`, and high-contrast `ComicRibbon` trails.
+- [UiArrow](runtime/UiArrow.cs) supports curved and straight arrows, transformed border-to-border `PointBetween` connections, and high-contrast `ComicRibbon` trails. Each of the three tapered ribbon layers draws in one pass regardless of the number of curve samples.
 - [UiDropSurface](runtime/UiDropSurface.cs): Rule-free click and native drag-drop surface delegating legality to a host `ValidateDrop` callback.
 
 ### Animation Timelines & Tactile Motion

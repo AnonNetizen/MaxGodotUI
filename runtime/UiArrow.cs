@@ -131,36 +131,17 @@ public partial class UiArrow : Control
         Color color = Ink;
         if (ComicRibbon)
         {
-            // Tapered graphic comic energy ribbon: heavy obsidian ink rim -> glowing teal/red band -> crisp white-hot core.
-            // Uses multi-pass tapered segments + convex chevron triangles to stay robust at hairpin angles.
+            // Each layer is a continuous tapered stroke. Keep round ends at the
+            // source and under the arrowhead, with no circles at interior joins.
             var inkCol = new Color("07050C", color.A * 0.94f);
             var hotCol = new Color("FFFDF2", color.A * 0.96f);
-            int n = points.Length;
-
             DrawCircle(origin, 11.5f, inkCol, true, -1, true);
-            for (int i = 0; i < n - 1; i++)
-            {
-                float tMid = (i + 0.5f) / (n - 1);
-                float w = Mathf.Lerp(21f, 9f, tMid) + 6.4f;
-                DrawLine(points[i], points[i + 1], inkCol, w, antialiased: true);
-                DrawCircle(points[i + 1], w * 0.5f, inkCol, true, -1, true);
-            }
-
+            UiVector.DrawStrokeAA(this, points, inkCol, 27.4f, 15.4f);
+            DrawCircle(baseCenter, 7.7f, inkCol, true, -1, true);
             DrawCircle(origin, 8.5f, color, true, -1, true);
-            for (int i = 0; i < n - 1; i++)
-            {
-                float tMid = (i + 0.5f) / (n - 1);
-                float w = Mathf.Lerp(21f, 9f, tMid);
-                DrawLine(points[i], points[i + 1], color, w, antialiased: true);
-                DrawCircle(points[i + 1], w * 0.5f, color, true, -1, true);
-            }
-
-            for (int i = 0; i < n - 1; i++)
-            {
-                float tMid = (i + 0.5f) / (n - 1);
-                float w = Mathf.Lerp(7.5f, 3.0f, tMid);
-                DrawLine(points[i], points[i + 1], hotCol, w, antialiased: true);
-            }
+            UiVector.DrawStrokeAA(this, points, color, 21, 9);
+            DrawCircle(baseCenter, 4.5f, color, true, -1, true);
+            UiVector.DrawStrokeAA(this, points, hotCol, 7.5f, 3);
 
             // Bold chevron-blade graphic arrowhead split into two convex triangles.
             Vector2 headBase = tip - direction * 26f;

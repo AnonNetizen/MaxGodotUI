@@ -101,15 +101,19 @@ public static class UiVector
     }
 
     public static void DrawPolylineAA(CanvasItem canvas, Vector2[] points, Color color, float width, bool closed = false, float feather = 1.2f)
+        => DrawStrokeAA(canvas, points, color, width, width, closed, feather);
+
+    internal static void DrawStrokeAA(CanvasItem canvas, Vector2[] points, Color color, float width, float endWidth,
+        bool closed = false, float feather = 1.2f)
     {
-        if (color.A <= 0.001f || width <= 0.01f) return;
+        if (color.A <= 0.001f || width <= 0.01f || endWidth <= 0.01f) return;
         var pts = CleanPoints(points, closed);
         int n = pts.Length;
         if (n < 2 || (closed && n < 3)) return;
 
         float effFeather = Math.Max(0.25f, ResolveFeather(canvas, feather));
-        float coreHalf = Math.Max(0.2f, (width - effFeather) * 0.5f);
-        float outerHalf = coreHalf + effFeather;
+        float startHalf = Math.Max(0.2f, (width - effFeather) * 0.5f);
+        float endHalf = Math.Max(0.2f, (endWidth - effFeather) * 0.5f);
 
         int segCount = closed ? n : n - 1;
         var dirs = new Vector2[segCount];
@@ -159,6 +163,8 @@ public static class UiVector
         {
             Vector2 p = pts[i], off = offsets[i];
             int b = i * 4;
+            float coreHalf = Mathf.Lerp(startHalf, endHalf, i / (float)(n - 1));
+            float outerHalf = coreHalf + effFeather;
             verts[b] = p + off * outerHalf;     cols[b] = clear;
             verts[b + 1] = p + off * coreHalf;  cols[b + 1] = color;
             verts[b + 2] = p - off * coreHalf;  cols[b + 2] = color;
@@ -182,8 +188,8 @@ public static class UiVector
         if (!closed)
         {
             int vCount = n * 4;
-            Vector2 capOut0 = pts[0] - dirs[0] * effFeather + normals[0] * coreHalf;
-            Vector2 capOut1 = pts[0] - dirs[0] * effFeather - normals[0] * coreHalf;
+            Vector2 capOut0 = pts[0] - dirs[0] * effFeather + normals[0] * startHalf;
+            Vector2 capOut1 = pts[0] - dirs[0] * effFeather - normals[0] * startHalf;
             verts[vCount] = capOut0;     cols[vCount] = clear;
             verts[vCount + 1] = capOut1; cols[vCount + 1] = clear;
             idx[iCount++] = 1; idx[iCount++] = vCount;     idx[iCount++] = vCount + 1;
@@ -193,8 +199,8 @@ public static class UiVector
 
             int last = n - 1, lb = last * 4;
             Vector2 lDir = dirs[segCount - 1], lNorm = normals[segCount - 1];
-            Vector2 endOut0 = pts[last] + lDir * effFeather + lNorm * coreHalf;
-            Vector2 endOut1 = pts[last] + lDir * effFeather - lNorm * coreHalf;
+            Vector2 endOut0 = pts[last] + lDir * effFeather + lNorm * endHalf;
+            Vector2 endOut1 = pts[last] + lDir * effFeather - lNorm * endHalf;
             verts[vCount + 2] = endOut0; cols[vCount + 2] = clear;
             verts[vCount + 3] = endOut1; cols[vCount + 3] = clear;
             idx[iCount++] = lb + 1; idx[iCount++] = vCount + 2; idx[iCount++] = vCount + 3;

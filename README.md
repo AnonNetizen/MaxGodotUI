@@ -129,7 +129,7 @@ hand.CardClicked = id => GD.Print(id);
 - [HoverInspector](runtime/HoverInspector.cs)：锚定在画布安全区内的交互式说明列，自动在来源左右翻转、防裁切上移并支持超高滚动；搭配 `ContainsPoint` / `Retains` 在离开延迟内平滑关闭。
 - [HoverDetails](runtime/HoverDetails.cs)：轻量 `PanelContainer` 浮层，将宿主构建的详情控件定位在画布锚点旁并保留边缘安全距。
 - [UiHighlight](runtime/UiHighlight.cs) 与 [HighlightStyle](runtime/HighlightStyle.cs)：输入透明的 `highlight_outline` 距离场亮边与柔光控件，支持样式平滑渐变、`Pulse` 临时闪烁、角标与绕框流光，跨父节点重排不丢状态。
-- [UiArrow](runtime/UiArrow.cs)：输入透明的方向指示箭头，支持弯曲与直线路径、`PointBetween` 自动连接旋转缩放后控件边框，以及带黑墨边与高亮核心的 `ComicRibbon` 漫画能量带。
+- [UiArrow](runtime/UiArrow.cs)：输入透明的方向指示箭头，支持弯曲与直线路径、`PointBetween` 自动连接旋转缩放后控件边框，以及带黑墨边与高亮核心的 `ComicRibbon` 漫画能量带。曲线的描边、色带与亮芯各一次绘制整条渐细折线，绘制次数不随采样点数增加。
 - [UiDropSurface](runtime/UiDropSurface.cs)：与业务规则解耦的通用点击与原生拖拽接收面，通过 `ValidateDrop` 回调判定合法性并发射位置／载荷信号。
 
 ### 动效时间轴与手感反馈
