@@ -15,7 +15,7 @@ A general-purpose UI control, interactive card motion, and American-comic / TCG 
 | Impact & 2D/3D VFX | Crossed 3D beams & shockwave rings, projectiles, crescent slashes, starburst callouts, diagonal banners, speedlines & aura flames | [UiBeam3D](runtime/UiBeam3D.cs), [UiProjectile](runtime/UiProjectile.cs), [UiSlashArc](runtime/UiSlashArc.cs), [UiComicCallout](runtime/UiComicCallout.cs), [UiShowcaseAura](runtime/UiShowcaseAura.cs) |
 | Procedural Backdrops & Stages | Five crossfading procedural backgrounds, 2.5D multi-depth parallax stages, comic print layer styling & atmospheric lighting | [ShaderBackground](runtime/ShaderBackground.cs), [UiParallaxBackdrop](runtime/UiParallaxBackdrop.cs), [UiRitualStage](runtime/UiRitualStage.cs), [UiBackdropStage](runtime/UiBackdropStage.cs), [UiSceneAtmosphere](runtime/UiSceneAtmosphere.cs) |
 | Base UI, AA Vectors & Helpers | Control factories, theme builders, reactive text binding, anti-aliased polygons without 2D MSAA, shared halftone textures | [UiControls](runtime/UiControls.cs), [UiStyles](runtime/UiStyles.cs), [UiTextBinding](runtime/UiTextBinding.cs), [UiVector](runtime/UiVector.cs), [UiHalftone](runtime/UiHalftone.cs) |
-| Shader Library (41 files) | GL Compatibility shaders covering backdrops, 3D tabletop/cards/sleeves, comic panels/auras, highlights & spotlight masks | [UiShaders](runtime/UiShaders.cs) & `shaders/` |
+| Shader Library (42 files) | GL Compatibility shaders covering backdrops, 3D tabletop/cards/sleeves, comic panels/auras, highlights & spotlight masks | [UiShaders](runtime/UiShaders.cs) & `shaders/` |
 
 ## Installation & Requirements
 
@@ -175,7 +175,7 @@ hand.CardClicked = id => GD.Print(id);
 
 ## Shader Library (`shaders/`)
 
-All shaders target the GL Compatibility `canvas_item` path with zero screen-reading or built-in `TIME` dependencies. Load via `UiShaders.Material("<name>")`:
+All shaders target the GL Compatibility rendering path with zero screen-reading or built-in `TIME` dependencies. Load via `UiShaders.Material("<name>")`:
 
 | Category | File | Purpose |
 |---|---|---|
@@ -189,7 +189,7 @@ All shaders target the GL Compatibility `canvas_item` path with zero screen-read
 | | [scene_atmosphere](shaders/scene_atmosphere.gdshader) | Volumetric light shaft, motes, halftones & vignette |
 | | [comic_ritual_stage](shaders/comic_ritual_stage.gdshader) | Astrolabe star-gate, hard cel beams & corner clouds |
 | | [comic_backdrop_fx](shaders/comic_backdrop_fx.gdshader) | Comic backdrop parallax, light sweeps & embers |
-| **Cards, Packs & 3D Tabletop (12)** | [card_surface](shaders/card_surface.gdshader) | 2D card sweep sheen, foil, reveal & diagonal dissolve |
+| **Cards, Packs & 3D Surfaces (13)** | [card_surface](shaders/card_surface.gdshader) | 2D card sweep sheen, foil, reveal & diagonal dissolve |
 | | [card_tilt_3d](shaders/card_tilt_3d.gdshader) | True perspective ray-plane 3D press-down card tilt |
 | | [holo_foil_2d](shaders/holo_foil_2d.gdshader) | Diagonal rainbow foil reflection overlay for 2D cards |
 | | [glitch_shift_2d](shaders/glitch_shift_2d.gdshader) | Scanline slice shifts & RGB chromatic misprint |
@@ -201,6 +201,7 @@ All shaders target the GL Compatibility `canvas_item` path with zero screen-read
 | | [table_mat_3d](shaders/table_mat_3d.gdshader) | 3D tabletop grid mat with stitched rim & spotlight |
 | | [table_wood_3d](shaders/table_wood_3d.gdshader) | 3D table frame woodgrain & metallic inlay lines |
 | | [table_floor_3d](shaders/table_floor_3d.gdshader) | Radial floor vignette beneath the 3D table |
+| | [energy_surface_3d](shaders/energy_surface_3d.gdshader) | Lit solid surface with continuous world-space light ribbons and optional dots |
 | **Comic Controls & VFX (14)** | [comic_panel](shaders/comic_panel.gdshader) | Inked chamfered panel, hard shadow, halftones & sheen |
 | | [comic_layer](shaders/comic_layer.gdshader) | Per-layer 45° halftone dots, outline ink & grading |
 | | [comic_logo_sheen](shaders/comic_logo_sheen.gdshader) | Alpha-masked metallic sweep highlights |
@@ -222,6 +223,14 @@ All shaders target the GL Compatibility `canvas_item` path with zero screen-read
 | | [ripple](shaders/ripple.gdshader) | Localized shockwave / water ripple distortion |
 
 ---
+
+### Continuous 3D energy surfaces
+
+Use `UiShaders.Material("energy_surface_3d")` as the `MaterialOverride` on neighboring meshes. World position anchors the pattern without UVs or textures. Vertex RGB modulates both albedo and emission. Surfaces remain opaque and receive light and shadows.
+
+- Set `base_color` and `wash_color` for the facets, `flow_color` and `core_color` for ribbons, and `intensity` for brightness.
+- Supply a nonzero XZ `direction`, `speed` in world units per second and `scale_world` for pattern size. Match these parameters and the explicit `clock` in seconds across materials. Only `detail = 2` animates.
+- `point_spacing` defaults to 0. A positive value adds antialiased dots on horizontal surfaces offset by half the spacing from the world origin. Set opacity with `point_color` alpha.
 
 ## Design Conventions & Interop
 
