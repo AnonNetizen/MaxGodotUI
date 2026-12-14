@@ -143,6 +143,7 @@ hand.CardClicked = id => GD.Print(id);
 ### Impact & 2D/3D VFX
 
 - [UiBeam3D](runtime/UiBeam3D.cs): Manages crossed 3D spatial energy beams and expanding landing shockwave rings driven by `energy_beam_3d`.
+- [UiFacetMesh3D](runtime/UiFacetMesh3D.cs) streams flat-shaded triangles through a single dynamic surface. Call `Configure(capacity, bounds)` once with the maximum triangle count and bounds covering all poses. Call `BeginFaces()`, zero or more `AddFace(a, b, c, tint, gains, path)`, then `EndFaces()` per frame. Use clockwise vertices. The three gains (0–1) apply to BC, CA and AB. Path components give the phase in cycles at A, B and C. Keep phases equal at shared vertices. Set the clock and colors of `seam_light_3d` on `SurfaceMaterial`. Shorter and empty batches automatically retire unused triangles.
 - [UiProjectile](runtime/UiProjectile.cs): Progress-sampled directional trajectories supporting `"beam"`, `"bolt"`, `"slash"`, `"lightning"`, and `"shockwave"`.
 - [UiSlashArc](runtime/UiSlashArc.cs): Stylized graphic crescent slash with dual-color ink splashes.
 - [UiBurst](runtime/UiBurst.cs): Deterministic starbursts and rings (`"cross"`, `"rays"`, `"segments"`, `"ring"`, `ComicStyle`) declaring particle budgets to `UiTimeline`.

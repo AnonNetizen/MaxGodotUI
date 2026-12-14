@@ -143,6 +143,7 @@ hand.CardClicked = id => GD.Print(id);
 ### 冲击演出与 2D/3D 特效
 
 - [UiBeam3D](runtime/UiBeam3D.cs)：3D 空间十字能量光束与落地冲击环管理器，自动推进寿命并释放节点。
+- [UiFacetMesh3D](runtime/UiFacetMesh3D.cs) 在一个动态表面内绘制平面着色的三角形。调用 `Configure(最大三角形数, 覆盖所有姿态的 Aabb)` 分配一次，每帧依次调用 `BeginFaces()`、任意次 `AddFace(a, b, c, tint, gains, path)` 和 `EndFaces()`。顶点按顺时针排列，`gains` 三分量分别控制 BC、CA、AB 的亮度（0～1），`path` 是 A、B、C 的流光相位（周期数）。相邻面共享端点的相位。通过 `SurfaceMaterial` 设置 `seam_light_3d` 的时钟、颜色等参数。减少面数或提交空帧时自动清除旧面。
 - [UiProjectile](runtime/UiProjectile.cs)：根据 `Sample(progress, detailed)` 绘制能量光束（`beam`）、尖锋弹道（`bolt`）、弧形斩击（`slash`）、闪电链（`lightning`）与冲击波（`shockwave`）。
 - [UiSlashArc](runtime/UiSlashArc.cs)：双色新月斩击弧光与中心爆散墨线控件。
 - [UiBurst](runtime/UiBurst.cs)：确定性局部几何冲击（`cross` / `rays` / `segments` / `ring` / 漫画风格 `ComicStyle`），向时间轴申报粒子预算。
