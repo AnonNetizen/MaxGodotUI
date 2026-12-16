@@ -35,6 +35,12 @@ public partial class UiComicButton : Button
     [Export] public Color SlashSheenColor { get; set; } = new(1.0f, 0.99f, 0.92f, 0.90f);
 
     public int Detail { get; private set; } = 2;
+    /// <summary>Use an external surface while keeping the label, input and spring state on this button.</summary>
+    public bool ExternalSurface
+    {
+        get => !visual.Visible;
+        set { visual.Visible = !value; ApplyAnimatedTransform(); }
+    }
     public bool VisualActive => IsInsideTree() && visual != null && GodotObject.IsInstanceValid(visual);
 
     private readonly ComicButtonVisual visual;
@@ -234,6 +240,7 @@ public partial class UiComicButton : Button
     private void ApplyAnimatedTransform()
     {
         PivotOffset = Size / 2f;
+        if (ExternalSurface) { Scale = Vector2.One; RotationDegrees = 0; return; }
         if (Detail < 2 || Disabled)
         {
             hoverVelocity = 0f;
@@ -268,8 +275,8 @@ public partial class UiComicButton : Button
         visual.Position = new Vector2(pressAmount * 2f - clampedHover * 1.5f, pressAmount * 3f - clampedHover * 2.5f);
     }
 
-    internal float HoverAmount => hoverAmount;
-    internal float PressAmount => pressAmount;
+    public float HoverAmount => hoverAmount;
+    public float PressAmount => pressAmount;
     internal float ActiveSheenProgress => sheenProgress >= -0.05f ? sheenProgress : autoSheenProgress;
 
     private partial class ComicButtonVisual : Control

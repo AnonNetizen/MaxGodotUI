@@ -39,7 +39,11 @@ float noise_at(vec2 p) {
 		mix(hash(c + vec2(0.0, 1.0)), hash(c + 1.0), w.x), w.y);
 }
 
-void fragment() {
+#ifndef ENERGY_FACETS
+#include "engraved_stone_3d.gdshaderinc"
+#endif
+
+void energy_field(out vec3 ink, out vec3 energy) {
 	vec2 axis = direction / max(length(direction), 0.0001);
 	vec2 p = vec2(dot(sample_position.xz, axis),
 		dot(sample_position.xz, vec2(-axis.y, axis.x)) - sample_position.y * 1.45) / scale_world;
@@ -47,7 +51,7 @@ void fragment() {
 	float facet = noise_at(p * vec2(0.6, 1.1));
 	float strokes = noise_at(p * vec2(1.7, 8.5) + 7.2);
 	float wash = 0.69 * facet + 0.17 * strokes + 0.14 * smoothstep(0.51, 0.55, facet + strokes * 0.11);
-	vec3 ink = mix(base_color.rgb, wash_color.rgb, wash);
+	ink = mix(base_color.rgb, wash_color.rgb, wash);
 	float grain = noise_at(p * vec2(13.0, 60.0));
 	ink *= 1.0 + (grain - 0.5) * 0.08 * (1.0 - smoothstep(0.5, 1.5, fwidth(p.y) * 60.0));
 	float travel = detail == 2 ? clock * speed / scale_world : 0.0;
@@ -67,8 +71,21 @@ void fragment() {
 	float fine = 1.0 - smoothstep(0.009, 0.009 + fwidth(curl), line);
 	float trail = 1.0 - smoothstep(0.0, 0.22, line);
 	float spark = smoothstep(0.29, 0.74, turn);
-	vec3 energy = flow_color.rgb * (0.13 * turn + gate * (0.48 * veil + 0.45 * ribbon + 0.23 * thread))
+	energy = flow_color.rgb * (0.13 * turn + gate * (0.48 * veil + 0.45 * ribbon + 0.23 * thread))
 		+ core_color.rgb * spark * (0.36 * trail + 0.51 * fine + 0.28 * gate * ribbon);
+}
+
+void fragment() {
+	vec3 ink, energy;
+#ifndef ENERGY_FACETS
+	if (stone_scale > 0.0) {
+		vec3 world_normal = mat3(INV_VIEW_MATRIX) * NORMAL;
+		engraved_stone(world_normal, ink, energy);
+	} else
+#endif
+	{
+		energy_field(ink, energy);
+	}
 	if (point_spacing > 0.0) {
 		// Differentiate the continuous coordinate, before wrapping it at grid lines.
 		vec2 cell = sample_position.xz / point_spacing;

@@ -17,6 +17,14 @@
 | 基础控件与无锯齿绘图 | 主题与控件构造、文本刷新绑定、无 MSAA 像素级抗锯齿多边形绘制、引用计数网点贴图 | [UiControls](runtime/UiControls.cs)、[UiStyles](runtime/UiStyles.cs)、[UiTextBinding](runtime/UiTextBinding.cs)、[UiVector](runtime/UiVector.cs)、[UiHalftone](runtime/UiHalftone.cs) |
 | 着色器库（50 个文件） | 覆盖背景、氛围、3D 表面与遮挡、卡袋／卡套、美漫面板／光环、高光／聚光遮罩的 Compatibility shader | [UiShaders](runtime/UiShaders.cs) 与 `shaders/` 目录 |
 
+## 共享三维控件
+
+[UiStage3D](runtime/UiStage3D.cs) 让多个模型共用透明正交视口。调用 `Configure(canvasSize)`，把模型挂在 `World` 下，用 `At(pixel, depth)` 将画布点换算到局部坐标。每个单位对应一个逻辑像素，正 Z 朝向镜头。输入和文字留给原生控件。
+
+- [UiRelief3D](runtime/UiRelief3D.cs) 的 `Build(contour, thickness, offset, front, sides)` 将相对转轴的简单多边形挤出为实体。轮廓和背面偏移按画布坐标传入。运行中可独立更换 `Fill`、`Side`。配合 `UiComicButton.ExternalSurface` 可读取 `HoverAmount` 和 `PressAmount` 驱动模型，按钮与文字保持原位。
+- [UiSolidCard3D](runtime/UiSolidCard3D.cs) 先 `Configure(size, thickness, edge, glint)` 再 `SetFaces(frontTexture, backTexture)`。宿主驱动 `SampleFlip(progress)`，进度 0、0.5、1 分别显示背面、侧沿、正面。单独表现外包装时，在入树前设置 `UiPackPouch.InputOnly = true`，按撕口和分离进度驱动模型。
+- 三维能量表面的普通和遮挡版本支持[世界坐标刻纹](shaders/engraved_stone_3d.gdshaderinc)。将 `stone_scale` 从默认 0 调至正数启用矿物分层和金属嵌条，`inlay_strength` 控制嵌条强度。流光跟随显式时钟。
+
 ## 安装与环境
 
 - **环境要求**：Godot 4.7.2 .NET 与 .NET 8 SDK，兼容 GL Compatibility 渲染后端。

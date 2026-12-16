@@ -17,6 +17,14 @@ A general-purpose UI control, interactive card motion, and American-comic / TCG 
 | Base UI, AA Vectors & Helpers | Control factories, theme builders, reactive text binding, anti-aliased polygons without 2D MSAA, shared halftone textures | [UiControls](runtime/UiControls.cs), [UiStyles](runtime/UiStyles.cs), [UiTextBinding](runtime/UiTextBinding.cs), [UiVector](runtime/UiVector.cs), [UiHalftone](runtime/UiHalftone.cs) |
 | Shader Library (50 files) | GL Compatibility shaders covering backdrops, 3D surfaces and occlusion, cards/sleeves, comic panels/auras, highlights & spotlight masks | [UiShaders](runtime/UiShaders.cs) & `shaders/` |
 
+## Shared 3D controls
+
+Call `UiStage3D.Configure(canvasSize)`, add models to `World` and place them with `At(pixel, depth)`. The transparent orthographic viewport uses one world unit per logical pixel. Positive Z faces the camera. Native controls retain labels and input.
+
+- `UiRelief3D.Build(contour, thickness, offset, front, sides)` extrudes a simple polygon around its local pivot. Supply points and offset in canvas coordinates. Change `Fill` and `Side` independently. Enable `UiComicButton.ExternalSurface` to drive geometry with `HoverAmount` and `PressAmount` while keeping the hit area stationary.
+- Call `UiSolidCard3D.Configure(size, thickness, edge, glint)` and `SetFaces(frontTexture, backTexture)`. Sample the back, edge and front with `SampleFlip` at 0, 0.5 and 1. To drive a custom wrapper with the original tear gesture, set `UiPackPouch.InputOnly` before adding it to the tree.
+- Masked and solid energy surfaces accept a positive `stone_scale` for world-aligned mineral bands. Use `inlay_strength` to control the metallic channels. The original field remains available at the default scale of zero.
+
 ## Installation & Requirements
 
 - **Environment**: Godot 4.7.2 .NET and .NET 8 SDK, targeting the GL Compatibility renderer.

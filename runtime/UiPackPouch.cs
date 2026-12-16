@@ -12,6 +12,8 @@ public partial class UiPackPouch : Control
     [Export] public Color HoloColor { get; set; } = new("ffd93d");
     [Export] public float SeamRatio { get; set; } = 0.19f;
     [Export] public string TargetButtonName { get; set; } = "PackTearTarget";
+    /// <summary>Set before entering the tree to drive an external model from TearProgress and SplitFly.</summary>
+    [Export] public bool InputOnly { get; set; }
 
     public float TearProgress { get; private set; }
     public float SplitFly { get; private set; }
@@ -51,6 +53,13 @@ public partial class UiPackPouch : Control
         }
         PivotOffset = Size * 0.5f;
 
+        if (!InputOnly) BuildFoil();
+        BuildTarget();
+        SyncShader();
+    }
+
+    private void BuildFoil()
+    {
         shadowRect = new TextureRect
         {
             Name = "PouchShadow",
@@ -87,7 +96,10 @@ public partial class UiPackPouch : Control
             MouseFilter = MouseFilterEnum.Ignore
         };
         AddChild(chevronGuide);
+    }
 
+    private void BuildTarget()
+    {
         hitButton = new Button
         {
             Name = TargetButtonName,
@@ -104,8 +116,6 @@ public partial class UiPackPouch : Control
         hitButton.Pressed += OnTargetButtonPressed;
         hitButton.GuiInput += OnTargetGuiInput;
         AddChild(hitButton);
-
-        SyncShader();
     }
 
     public override void _ExitTree()
@@ -135,7 +145,7 @@ public partial class UiPackPouch : Control
                 guide.Position = new Vector2(10f, Size.Y * SeamRatio - 18f);
                 guide.QueueRedraw();
             }
-            EnsureMaterial();
+            if (!InputOnly) EnsureMaterial();
             SyncShader();
         }
     }
@@ -162,6 +172,7 @@ public partial class UiPackPouch : Control
     public void SampleExit(float progress)
     {
         SplitFly = Math.Clamp(progress, 0f, 1f);
+        if (InputOnly) return;
         float dropY = UiTimeline.Ease(SplitFly) * 90f;
         Position = baseOrigin + new Vector2(0f, dropY);
         Modulate = new Color(1f, 1f, 1f, Math.Clamp(1f - SplitFly * 1.15f, 0f, 1f));
@@ -188,6 +199,7 @@ public partial class UiPackPouch : Control
             if (t >= 0.85f) TriggerOpen();
         }
 
+        if (InputOnly) return;
         if (!IsOpened && chevronGuide is TearChevronGuide guide && GodotObject.IsInstanceValid(guide))
         {
             guide.Visible = Detail > 0 && !IsRipping && TearProgress < 0.05f;
