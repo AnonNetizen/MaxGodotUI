@@ -105,6 +105,7 @@ void fragment() {
 #endif
 	ROUGHNESS = 0.9;
 #ifdef ENERGY_OCCLUSION
-	if (!IN_SHADOW_PASS && occlusion_count > 0 && occlusion_skip(SCREEN_UV * VIEWPORT_SIZE, -VERTEX.z, sample_position.y)) discard;
+	if (!IN_SHADOW_PASS && (occlusion_count > 0 || occlusion_plane_settings.y > 0.0)
+			&& occlusion_skip(SCREEN_UV * VIEWPORT_SIZE, -VERTEX.z, sample_position, mat3(INV_VIEW_MATRIX) * VIEW)) discard;
 #endif
 }

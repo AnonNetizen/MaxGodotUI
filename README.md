@@ -261,7 +261,14 @@ hand.CardClicked = id => GD.Print(id);
 
 目标或相机变化时调用 `Clear()`，逐个调用 `AddEllipse(center, radii, depth, strength, feather)`，最后 `Upload()`。中心和半径使用视口左上为原点的像素坐标，深度取相机局部坐标的负 Z。强度和羽化宽度为 0～1，羽化按半径计。宿主决定目标和时间。仅比各目标靠近相机的片元参与淡化，重叠时取最大覆盖。清空后仍需上传。
 
-视口退出时调用 `Release()`，解除材质绑定并释放参数纹理。
+要保护一片水平区域，调用 `SetPlaneMask(mask, bounds, worldY, strength, feather)`。将二维纹理的红色通道映射到世界 XZ 平面的 `Rect2`，左上角对应最小 X 和最小 Z。白色区域淡化前景，黑色区域保留原材质。透视和正交相机都沿当前视线投影，仅淡化高于 `worldY` 且挡在区域前方的片元，仍保留 `Bind` 指定的底部。强度 `strength` 和相邻纹素之间的过渡宽度 `feather` 均取 0～1，默认均为 1。重叠的椭圆和平面遮罩取最大值。
+
+```csharp
+// 每个纹素代表一块 1×1 的地面。区域从世界坐标 (-4, 0, -3) 开始。
+occlusion.SetPlaneMask(coverage, new Rect2(-4, -3, 8, 6), 0, 1, .25f);
+```
+
+相机移动时投影自动更新。同尺寸内容可原位更新 `ImageTexture`，替换纹理或移动矩形时再次调用 `SetPlaneMask`。`Clear()` 仅清空椭圆，`ClearPlaneMask()` 独立关闭平面遮罩。视口退出时调用 `Release()`，解除材质绑定并释放参数纹理。平面遮罩纹理由调用方管理。
 
 ## 设计约定与跨语言调用
 

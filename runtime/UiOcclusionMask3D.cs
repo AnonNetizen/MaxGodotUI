@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 
 namespace MaxGodotUI;
 
-/// <summary>One set of projected, depth-limited ellipses shared by a viewport's occluders.</summary>
+/// <summary>Depth-limited screen ellipses and a projected horizontal mask shared by a viewport's occluders.</summary>
 [GlobalClass]
 public partial class UiOcclusionMask3D : RefCounted
 {
@@ -16,6 +16,9 @@ public partial class UiOcclusionMask3D : RefCounted
     private const int RowBytes = 8 * sizeof(float);
     private int count, uploaded = -1;
     private Rect2 coverage, uploadedCoverage;
+    private Texture2D? planeMask;
+    private Vector4 planeBounds;
+    private Vector3 planeSettings;
 
     public void Bind(ShaderMaterial material, float minWorldY)
     {
@@ -23,6 +26,7 @@ public partial class UiOcclusionMask3D : RefCounted
         material.SetShaderParameter("occlusion_base", minWorldY);
         material.SetShaderParameter("occlusion_count", Math.Max(0, uploaded));
         material.SetShaderParameter("occlusion_bounds", Bounds(uploadedCoverage));
+        BindPlane(material);
         if (texture.GetWidth() > 0)
         {
             using var sampler = Variant.From(texture);
@@ -30,12 +34,51 @@ public partial class UiOcclusionMask3D : RefCounted
         }
     }
 
+    // The two masks have independent lifetimes. Moving a screen ellipse doesn't
+    // require rebinding (or re-uploading) a stationary world-space texture.
     public void Clear() => count = 0;
+
+    /// <summary>Project the red channel onto an XZ rectangle. Feather is measured in texels.</summary>
+    public void SetPlaneMask(Texture2D mask, Rect2 bounds, float worldY, float strength = 1f, float feather = 1f)
+    {
+        if (bounds.Size.X <= 0 || bounds.Size.Y <= 0 || strength <= 0)
+        {
+            ClearPlaneMask();
+            return;
+        }
+        planeMask = mask;
+        planeBounds = new(bounds.Position.X, bounds.Position.Y, 1 / bounds.Size.X, 1 / bounds.Size.Y);
+        planeSettings = new(worldY, Math.Min(1, strength), Math.Clamp(feather, .001f, 1));
+        foreach (var material in materials) BindPlane(material);
+    }
+
+    public void ClearPlaneMask()
+    {
+        if (planeMask == null) return;
+        planeMask = null;
+        planeSettings = default;
+        foreach (var material in materials)
+            if (IsInstanceValid(material)) BindPlane(material);
+    }
+
+    private void BindPlane(ShaderMaterial material)
+    {
+        material.SetShaderParameter("occlusion_plane_settings", planeSettings);
+        if (planeMask == null)
+        {
+            material.SetShaderParameter("occlusion_plane_map", default);
+            return;
+        }
+        material.SetShaderParameter("occlusion_plane_bounds", planeBounds);
+        using var sampler = Variant.From(planeMask);
+        material.SetShaderParameter("occlusion_plane_map", sampler);
+    }
 
     private static Vector4 Bounds(Rect2 r) => new(r.Position.X, r.Position.Y, r.End.X, r.End.Y);
 
     public void Release()
     {
+        ClearPlaneMask();
         foreach (var m in materials)
         {
             if (!IsInstanceValid(m)) continue;
