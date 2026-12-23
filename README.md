@@ -174,6 +174,7 @@ hand.CardClicked = id => GD.Print(id);
 ### 基础控件、抗锯齿绘图与工具
 
 - [UiControls](runtime/UiControls.cs)：轻量工厂，构造文本、按钮、分隔线、面板、`PadScroll` 滚动留白及防连点／防穿透按钮绑定 `BindPress`。
+- C# 方法 `UiControls.FitSingleLine(font, text, availableWidth, minSize, maxSize)` 返回单行能放下的最大整数字号和实测宽度 `(Size, Width)`。字号范围含两端，要求 `1 <= minSize <= maxSize`。最小字号仍超宽时返回该字号和实际宽度。调用方预先扣除留白，并自行处理换行或省略。每次传入设计字号上限，文字变短时即可恢复原字号。
 - [UiStyles](runtime/UiStyles.cs)：由宿主配置色板与内边距生成通用 `Theme` 及平滑 `StyleBoxFlat`。
 - [UiTextBinding](runtime/UiTextBinding.cs)：响应式文本刷新绑定，支持退场冻结（`Enabled = false`）以防业务对象释放后刷新。
 - [UiVector](runtime/UiVector.cs)：根据像素缩放自适应调整羽化宽度的抗锯齿多边形与折线绘制（`DrawPolygonAA`、`DrawPolylineAA`、`DrawLineAA`），保证无 2D MSAA 的 GL Compatibility 后端下旋转／斜切轮廓依然平滑。

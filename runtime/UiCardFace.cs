@@ -183,13 +183,13 @@ public partial class UiCardFace : Control
 
     private static void FitTitle(Label label)
     {
-        var font = label.GetThemeFont("font");
-        int size = label.GetThemeFontSize("font_size");
-        while (size > 15 && font.GetStringSize(label.Text, fontSize: size).X > label.Size.X - 4)
-            size--;
+        float available = label.Size.X - 4;
+        int maximum = label.GetThemeFontSize("font_size");
+        var (size, width) = UiControls.FitSingleLine(label.GetThemeFont("font"), label.Text, available,
+            Math.Min(15, maximum), maximum);
         label.AddThemeFontSizeOverride("font_size", size);
         label.MaxLinesVisible = 1;
-        if (font.GetStringSize(label.Text, fontSize: size).X > label.Size.X - 4)
+        if (width > available)
         {
             label.MaxLinesVisible = 2;
             label.AutowrapMode = TextServer.AutowrapMode.WordSmart;

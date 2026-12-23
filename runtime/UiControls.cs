@@ -36,6 +36,19 @@ public partial class UiControls : RefCounted
             Material = rectangleEdges ??= UiShaders.Material("rectangle_edges"), MouseFilter = Control.MouseFilterEnum.Ignore };
         parent.AddChild(rule); return rule;
     }
+
+    /// <summary>Largest fitting single-line size and its measured width, even if the minimum still overflows.</summary>
+    public static (int Size, float Width) FitSingleLine(Font font, string text, float availableWidth, int minSize, int maxSize)
+    {
+        if (minSize < 1) throw new System.ArgumentOutOfRangeException(nameof(minSize));
+        if (maxSize < minSize) throw new System.ArgumentOutOfRangeException(nameof(maxSize));
+        int size = maxSize;
+        float width = font.GetStringSize(text, fontSize: size).X;
+        while (width > availableWidth && size > minSize)
+            width = font.GetStringSize(text, fontSize: --size).X;
+        return (size, width);
+    }
+
     public Label Label(Control parent, string text, Rect2 rect, int size, Color color, HorizontalAlignment alignment = HorizontalAlignment.Left)
     {
         var label = new Label { MouseFilter = Control.MouseFilterEnum.Ignore,

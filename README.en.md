@@ -174,6 +174,7 @@ hand.CardClicked = id => GD.Print(id);
 ### Base Controls, AA Vectors & Helpers
 
 - [UiControls](runtime/UiControls.cs): Minimal control builders (`Label`, `Button`, `Panel`, `Texture`, `Rule`, `PadScroll`) plus `BindPress` input-barrier guarding.
+- In C#, `UiControls.FitSingleLine(font, text, availableWidth, minSize, maxSize)` returns the largest integer font size that fits on one line and the measured width as `(Size, Width)`. The bounds are inclusive and require `1 <= minSize <= maxSize`. If the minimum still overflows, the method returns that size and its full width. Subtract padding before calling and handle wrapping or ellipses in the control. Pass the original maximum each time so shorter text can grow back to its intended size.
 - [UiStyles](runtime/UiStyles.cs): Builds clean Godot themes and smooth `StyleBoxFlat` borders from host-supplied palettes and metrics.
 - [UiTextBinding](runtime/UiTextBinding.cs): Reactive label/button text refresher with safe disable-on-exit (`Enabled = false`).
 - [UiVector](runtime/UiVector.cs): Pixel-scale adaptive edge-feathered polygon and polyline drawing (`DrawPolygonAA`, `DrawPolylineAA`, `DrawLineAA`) for crisp rotated/skewed shapes without 2D MSAA.
